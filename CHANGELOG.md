@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- Added automatic image downloads from a URL list. Skipped and failed URLs stay in the list.
+- Moved named instructions under `manual` and `automatic`. Existing instructions belong under `manual`.
+- Added URL collection and optional duplicate checks against a separate directory.
+- Added site examples and startup templates for missing settings files.
+- Updated the Windows launcher to start Chrome with remote debugging when needed.
+
 ## 0.3.0
 
 Major rewrite of code while maintaining same functionality but improved ways for user input. Now takes a instruction codebook (in json5 format) in which you write down stepwise instructions for either direct or indirect handling.
@@ -15,7 +23,7 @@ Major rewrite of code while maintaining same functionality but improved ways for
 
 ## 0.2.0
 
-Restructured scripts while maintaning functionality.
+Restructured scripts while maintaining functionality.
 
 - Changed
     - Moved `Mode` selection into config

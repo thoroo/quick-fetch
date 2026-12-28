@@ -1,11 +1,11 @@
 # QuickFetch
-QuickFetch is a Python script designed to automate the process of downloading a file or image from an active web browser tab when a keyboard button is pressed. It uses `pyautogui` to interact with the user's system and `selenium` to control a headless Chrome driver. QuickFetch is primarily designed for personal use but should be flexible enough to be applicable to other situations.
+QuickFetch is a minimal Python package designed to automate the process of downloading a file or image from an active web browser tab when a keyboard button is pressed. It uses `pyautogui` to interact with the user's system and `selenium` to control a headless Chrome driver. QuickFetch is primarily designed for personal use but should be flexible enough to be applicable to other situations.
 
 The script is a semi-automated tool that requires user input and is intended to reduce the time spent on downloading individual items in a page that use a grid or lazy loading. It uses `PyScreeze` to locate and interact with images on the screen for quick navigation.
 
 ## Common scenarios
 ### Enjoying Your Favorite Website
-You have your go-to website for discovering art, and you love scrolling through endless pages to find new images that catch your eye. But let's face it, opening up a new tab for each image can quickly get out of hand. With `Quick-fetch`, you can automate the process by simply pressing a hotkey, and the image will be saved directly to your specified folder. If you want to take a closer look, you can open a new tab, but you can still quickly save the image with a single click.
+You have your go-to website for discovering art, and you love scrolling through endless pages to find new images that catch your eye. But let's face it, opening up a new tab for each image can quickly get out of hand. With `Quick-fetch`, you can automate the process by simply pressing a hotkey, and the image will be saved directly to a folder specified by you. Additionally, if you want to take a closer look at the image to better decide, you can open a new tab, but you can still quickly save the image with a single click.
 
 ### Finding Your Favorite Files
 You have a website where you find all sorts of files, like ebooks or assets. You enjoy scrolling through page after page, and when you find something you like, you open it in a new tab to explore. But then you have to go through the trouble of downloading it, naming it, and moving it to your desired location. With `Quick-fetch`, you can simplify this process. It loads your instructions, you click a hotkey, and it automatically downloads the file, names it according to your specifications, and saves it to your chosen folder; it can even unzip it for you.
@@ -37,15 +37,14 @@ cd quick-fetch
 - Currently **only** runs using Chrome driver
 
 ## Usage
-You just run call using a CLI or run the attached bat-file.
+On Windows, run `run.bat` from the repository root. You can also run `python -m quick_fetch` after installing the dependencies and preparing Chrome. If the settings files are missing, QuickFetch copies the templates from `settings/`.
 
-```bash
-python3 -m quick_fetch
-```
+Choose a mode and then an instruction.
 
-Currently, fetching images directly is the fastest way to download as it doesn't need to use the headless Chrome driver. For the others, there is a slight delay as the page needs to be loaded in the driver, downloaded to a temporary folder and then moved to the output folder.
+- **Manual** uses hotkeys to run direct or indirect actions. Hover over the image or link before pressing the configured hotkey. Set `output` to an existing directory for downloads or an existing file for the `append` action. Press Esc to exit.
+- **Automatic** reads a UTF-8 file with one page URL per line. Set `input_file`, the download directory in `output`, and `save_from_url` with an XPath and optional attribute (defaults to `src`). QuickFetch keeps skipped or failed URLs in the input file.
 
-If you want to use page navigator buttons, create a copy of the button image(s) (by taking a screenshot and then cropping the image) that are present on screen in the Chrome window, they can be setup anywhere as config reads which paths where they are located. However, a folder named './resources/' is created for the purpose of storing them.
+If you want to use page navigator buttons, create a copy of the button image(s), by taking a screenshot and then cropping the image, that are present on screen in the Chrome window, they can be setup anywhere as config reads which paths where they are located. However, a folder named './resources/' is created for the purpose of storing them.
 
 Finding XPaths for an element can be done by going into DevTools (pressing F12 for Chrome), right clicking on the target element and copy the XPath string. A good tutorial can be found at [W3schools](https://www.w3schools.com/xml/xpath_intro.asp) for more advanced search methods. Double check that the XPath is correct by doing a search (CTRL + F) inside the elements tab of DevTools. You should only get a single hit, if it is 0 or >1, rewrite it.
 
@@ -55,77 +54,68 @@ Finding XPaths for an element can be done by going into DevTools (pressing F12 f
 
 ### General Settings
 - **Custom Sound Theme**: Choosing theme based on [chime](https://github.com/MaxHalford/chime), or 'None' to disable it; Defaults to 'big-sur'
-- **Log Level**: Can be changed for more output. If set to debug, the Chrome window will also show.
+- **Log Level**: Can be changed for more output. Use `DEBUG` for more detailed logs.
+- **Timeout**: Used as timeout in seconds for files (connection error or too large files). Default is set to 120 seconds.
 
 ### Hotkeys
 You can configure custom hotkeys for the following actions:
-- **Exit**: Closes the application and cleans up anything related to the Chrome driver. Defaults to F4.
-- **Direct Download**: Key to initiate a direct download (i.e., downloading from the current page).
-- **Indirect Download**: Key to initiate an indirect download (i.e., downloading from another page found on the current page).
-- **Next Page**: Key to move to the next page.
-- **Previous Page**: Key to move to the previous page.
+- **Exit**: Closes the application and cleans up anything related to the Chrome driver. Defaults to `F4`.
+- **Direct Download**: Key to initiate a direct download (i.e., downloading from the current page). Defaults to `Home`.
+- **Indirect Download**: Key to initiate an indirect download (i.e., downloading from another page found on the current page). Defaults to `End`.
+- **Next Page**: Key to move to the next page. Defaults to `Right`.
+- **Previous Page**: Key to move to the previous page. Defaults to `Left`.
 
 ### Instructions
-New from 0.3.0, now you write down instructions in a codebook (json5 format) in which it takes stepwise actions depending on if you are fetching a file directly (current page) or indirectly (jump over to a page).
+In `settings/instructions.json5`, put each named instruction under `manual` or `automatic`. Move existing top-level instructions under `manual` when upgrading. Start with [the manual template](settings/instructions.json5.example) or a site example in [the catalog](catalog/).
 
-The keys of the instructions are as follows:
-- `output - Path`: Sets the output directory for the file
-- `page_next - Path`: Sets the button image for the button to take one to the next page
-- `page_prev - Path`: Sets the button image for the button to take one to the previous page
-- `click - XPath`: Clicks on a given XPath element
-- `gatekeeper - XPath`: Works the same as click but only expects it once, for example a window pop up asking about cookies may block the screen.
-- `url_from_mouse - image or link`: Grabs the URL from the mouse pointer, either image or link URL
-- `url_from_window - None`: 
-- `move_into_url - None`: Navigates to the given URL in Chrome
-- `download - XPath or subset`:
-    - `method - image or file`: Sets the type of download (image, file)
-    - `xpath - XPath`: Sets the XPath element to download
-    - `attr - string`: Sets the attribute to download (e.g. `src` for an image)
+An automatic instruction looks like this.
 
-A example instruction can be found below. For example, the hotkey for indirect download (F9) will run the actions defined in the 'indirect' key. It does so by first grabbing the link URL from the mouse pointer, then opens a headless window to open that URL, clicks on a XPath element, downloads a image file by getting the URL attribute (in this case 'src') to download from.
-
-Note that non-unique keys gets pruned in json5 and if you are for example doing multiple `click`'s, just add a number after it; e.g `click`, `click2`, etc.. As long the key starts with correct string.
-
-**Example instruction:**
 ```json5
 {
-    example_image: {
-        output: 'C:/downloads',
-        direct: {
-            url_from_mouse: 'image',
-            download: 'image'
-        },
-
-        indirect: {
-            url_from_mouse: 'link',
-            move_to_url: '',
-            click: '//*[@id="main"]/main/div/button',
-            download: {
-                method: 'image',
-                xpath: '//*[@id="main"]/main/div/img',
-                attr: 'src'
-            }
-        }
-    },
-
-    example_file: {
-        output: 'C:/downloads',
-        direct: {
-            url_from_window: '',
-            move_to_url: '',
-            gatekeeper: '//button[contains(@onClick, "accept-all")]',
-            download: '//p[contains(@class, "download")]/a[1]'
-        },
-
-        indirect: {
-            url_from_window: '',
-            move_to_url: '',
-            gatekeeper: '//button[contains(@onClick, "accept-all")]',
-            download: '//p[contains(@class, "download")]/a[1]'
+    automatic: {
+        image_list: {
+            input_file: 'urls.txt',
+            output: 'C:/downloads',
+            save_from_url: { xpath: '//main//img', attr: 'src' }
         }
     }
 }
 ```
 
+Manual instructions support these keys.
+- `output - Path`: Sets the output directory for the file
+- `page_next - Path`: Sets the button image for the button to take one to the next page
+- `page_prev - Path`: Sets the button image for the button to take one to the previous page
+- `click - XPath`: Clicks on a given XPath element
+- `gatekeeper - XPath`: Works the same as click but only expects it once, for example a window pop up asking about cookies may block the screen (can happen in the headless driver).
+- `url_from_mouse - image or link`: Grabs the URL from the mouse pointer, either image or link URL
+- `url_from_window - None`: Grabs the URL from the page navigator
+- `move_to_url - None`: Navigates to the given URL in Chrome
+- `get_metadata`: A sub dict with elements to extract text from.
+- `download - XPath or subset`:
+    - `method - image or file`: Sets the type of download (image, file)
+    - `xpath - XPath`: Sets the XPath element to download
+    - `attr - string`: Sets the attribute to download (e.g. `src` for an image)
+    - `rename_file`:
+        - `format`: Set the format of the file
+        - `add_prefix`: Adds a prefix to the file name
+        - `add_suffix`: Adds a suffix to the file name
+
+- `check_against_dir` optionally skips downloads whose filenames match a stem in another directory.
+- `append` adds a URL to the configured output file.
+
+Note that non-unique keys gets pruned in json5 and if you are for example doing multiple `click`'s, just add a number after it; e.g `click`, `click2`, etc.. As long the key starts with correct string.
+
+## Development
+
+Time is sparse and currently will mainly be maintained and only critical issues will be fixed. Some planned things can be seen below. Having user submitted instructions would be particurly helpful in helping people use it.
+
+### To Do
+
+* Create specific use scenarious for commonly used websites
+* Add enable function/validation in instructions for next/prev buttons
+* Naming file downloads using prefix or suffix
+* Add macro functionality, eg looping through Chrome tabs until none left
+
 ## Code of Conduct
-Use at you own risk and discretion. Even though this is a semi-automatic web scraping in which only a single file can be downloaded at a time and cannot be automated to a larger extent. Do take in mind the **Terms of Service** of the website you are using this app for. **Be a good web scraper!**
+Use at you own risk and discretion. Do take in mind the **Terms of Service** of the website you are using this app for. **Be a good web scraper!**
