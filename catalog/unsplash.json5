@@ -1,0 +1,17 @@
+{
+    manual: {
+        unsplash: {
+            output: '%USERPROFILE%/Pictures/Unsplash',
+
+            direct: {
+                click: '/html/body/div/div/div[3]/div/div[1]/div[1]/header/div[2]/div/div/a'
+            },
+
+            indirect: {
+                url_from_mouse: 'link',
+                move_to_url: '',
+                click: '/html/body/div/div/div[3]/div/div[1]/div[1]/header/div[2]/div/div/a'
+            }
+        }
+    }
+}

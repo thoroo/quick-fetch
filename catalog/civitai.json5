@@ -1,0 +1,23 @@
+{
+    manual: {
+        civitai: {
+            output: '%USERPROFILE%/Pictures/Civitai',
+
+            direct: {
+                url_from_mouse: 'image',
+                download: 'image'
+            },
+
+            indirect: {
+                url_from_mouse: 'link',
+                move_to_url: '',
+                click: '//*[@id="main"]/main/div/div[1]/div[2]/div/div/div/div/div[1]/div/button',
+                download: {
+                    method: 'image',
+                    xpath: '//*[@id="main"]/main/div/div[1]/div[2]/div/div/div/div/div/img',
+                    attr: 'src'
+                }
+            }
+        }
+    }
+}

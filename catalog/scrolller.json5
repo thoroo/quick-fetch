@@ -1,0 +1,16 @@
+{
+    manual: {
+        scrolller: {
+            output: '%USERPROFILE%/Pictures/Scrolller',
+
+            direct: {
+                url_from_mouse: 'image',
+                download: 'image'
+            },
+
+            indirect: {
+                download: '//*[@id="root"]/div/div[1]/div[2]/div/div/div[2]/div[1]/div/div[2]/div[1]/div[2]/button[3]'
+            }
+        }
+    }
+}
