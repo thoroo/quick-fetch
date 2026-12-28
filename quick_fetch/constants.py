@@ -16,12 +16,21 @@ KEY_DOWNLOAD_INDIRECT = 'IndirectDownload'
 KEY_NEXT_PAGE = 'NextPage'
 KEY_PREVIOUS_PAGE = 'PreviousPage'
 
+MODES = [
+    'manual',
+    'automatic'
+]
+
 PARAMETERS = [
-    'output',
+    'output_file',
+    'output_folder',
+    'check_against_dir',
     'page_next',
     'page_prev',
     'direct',
-    'indirect'
+    'indirect',
+    'input_file',
+    'save_from_url'
 ]
 
 ACTIONS = [
@@ -32,7 +41,8 @@ ACTIONS = [
     'move_to_url',
     'get_metadata',
     'download',
-    'macro'
+    'macro',
+    'append'
 ]
 
 FORMATS = [    

@@ -1,0 +1,11 @@
+[General]
+ThemeSound = big-sur
+LogLevel = INFO
+Timeout = 120
+
+[Hotkeys]
+Exit = f4
+DirectDownload = home
+IndirectDownload = end
+NextPage = right
+PreviousPage = left

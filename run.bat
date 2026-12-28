@@ -30,4 +30,11 @@ if not exist "%VENV_DIR%" (
     call "%VENV_DIR%\Scripts\activate.bat"
 )
 
+curl -s http://127.0.0.1:9222/json >nul 2>&1
+
+if errorlevel 1 (
+    start "" chrome.exe --remote-debugging-port=9222 --user-data-dir="%TEMP%\QuickFetchChrome"
+    timeout /t 3 >nul
+)
+
 python -m quick_fetch

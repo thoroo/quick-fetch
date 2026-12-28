@@ -13,12 +13,14 @@ class QuickFetchConfig(ConfigParser):
         super(ConfigParser, self).__init__()
 
         if not const.CONFIG_FILE.exists():
-            example_file = const.CONFIG_FILE.with_suffix('.example')
+            logger.debug(f"'{const.CONFIG_FILE.name}' does not exist. Attempting to copy example file...")
+            example_file = const.CONFIG_FILE.parent / (const.CONFIG_FILE.name + '.example')
 
             if example_file.exists():
                 copy(example_file, const.CONFIG_FILE)
+                logger.debug("Successfully copied example config file.")
             else:
-                logger.error("Example config file does not exist. May need to do a update / git pull")
+                logger.error(f"'{example_file.name}' does not exist.")
                 clean_exit()
 
         self.optionxform = str # enables case-sensitive keys

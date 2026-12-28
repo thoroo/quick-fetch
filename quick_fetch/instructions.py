@@ -8,43 +8,47 @@ from quick_fetch import logger
 
 def load_instructions():
     if not const.INSTRUCTIONS_FILE.exists():
-        example_file = const.INSTRUCTIONS_FILE.with_suffix('.example')
+        logger.debug(
+            f'"{const.INSTRUCTIONS_FILE.name}" does not exist. Attempting to copy example file...'
+        )
+
+        example_file = const.INSTRUCTIONS_FILE.parent / (
+            const.INSTRUCTIONS_FILE.name + ".example"
+        )
 
         if example_file.exists():
             copy(example_file, const.INSTRUCTIONS_FILE)
+            logger.debug("Successfully copied example instructions file.")
         else:
-            logger.error("Example instructions file does not exist. May need to do a update / git pull")
+            logger.error(f'"{example_file.name}" does not exist.')
             clean_exit()
 
-    with open(const.INSTRUCTIONS_FILE, 'r') as file:
-        data = json5.load(file)
+    # --- Load JSON5 safely ---
     try:
-        validate_instructions(data)
+        with open(const.INSTRUCTIONS_FILE, "r", encoding="utf-8") as file:
+            data = json5.load(file)
+
     except ValueError as e:
-        logger.error(f"An error occurred during instruction validation: {str(e)}")
-        clean_exit()
-    
+        logger.error("Invalid instructions file syntax.")
+        logger.error(str(e))
+        clean_exit()  # ← exits program, never returns
+
     return data
 
 def validate_instructions(data):
-    for _, value in data.items():
-        for param_key, param_val in value.items():
-            if not param_key in const.PARAMETERS:
-                raise ValueError(f'"{param_key}" must be a key from {const.PARAMETERS}')
-            if param_key == 'direct' or param_key == 'indirect':
-                for action_key, action_val in param_val.items():
-                    clean_action_key = action_key.rstrip(string.digits)
-                    if clean_action_key != 'download':
-                        if not clean_action_key in const.ACTIONS:
-                            raise ValueError(f'"{clean_action_key}" must be a key from {const.ACTIONS}')
-                    elif clean_action_key == 'download':
-                        if isinstance(action_val, dict):
-                            for download_key, download_val in param_val['download'].items():
-                                if not download_key in const.DOWNLOAD_PARAM:
-                                    raise ValueError(f'"{download_key}" must be a key from {const.DOWNLOAD_PARAM}')
-                                if 'rename_file' in download_val:
-                                    for format_key in download_val['rename_file']:
-                                        if format_key not in const.FORMATS:
-                                            raise ValueError(f'"{format_key}" is not a valid format key')
-                    elif action_val and not action_val.startswith('//'):
-                        raise ValueError(f'"{action_val}" must be XPath and start with //')
+    if not isinstance(data, dict):
+        raise ValueError("Top-level instructions must be an object")
+
+    for mode, sections in data.items():
+        if mode not in const.MODES:
+            raise ValueError(f'Invalid mode "{mode}" (allowed: {const.MODES})')
+
+        if not isinstance(sections, dict):
+            raise ValueError(f'Mode "{mode}" must contain instruction sections')
+
+        for name, config in sections.items():
+            if not isinstance(config, dict):
+                raise ValueError(f'Section "{name}" must be an object')
+
+            if "output" not in config and mode == "manual":
+                raise ValueError(f'"{name}" missing required "output"')

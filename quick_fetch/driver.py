@@ -5,7 +5,6 @@ from selenium.webdriver.chrome.options import Options
 from pywinauto import Application
 
 from quick_fetch import logger
-from quick_fetch import constants as const
 from selenium.webdriver.common.by import By
 
 from selenium.common.exceptions import NoSuchElementException
@@ -29,31 +28,73 @@ def element_exist(xpath):
         return False
     return True
 
-def create_driver(dir: str):
+def create_driver(dir: str, headless: bool):
+    """Attach to existing Chrome (debug mode) or launch new instance"""
+
+    # ---------- ATTACH ----------
+    try:
+        attach_options = Options()
+        attach_options.add_experimental_option(
+            "debuggerAddress", "127.0.0.1:9222"
+        )
+
+        logger.debug("Attempting to attach to existing Chrome session...")
+        driver = webdriver.Chrome(options=attach_options)
+        logger.debug("Attached to existing Chrome session!")
+        return driver
+
+    except Exception as e:
+        logger.debug(f"Attach failed: {e}")
+        logger.debug("Launching new Chrome instance...")
+
+    # ---------- NEW INSTANCE ----------
+    options = Options()
+
+    if headless:
+        options.add_argument("--headless=new")
+
+    options.add_argument("--log-level=3")
+
+    if dir:
+        options.add_experimental_option("prefs", {
+            "download.default_directory": dir,
+            "download.prompt_for_download": False
+        })
+
+    return webdriver.Chrome(options=options)
     """
-    Creates a headless Chrome driver that grabs or fetches files/images in the background
+    Creates a Chrome driver that grabs or fetches files/images in the background
     
     Args:
         dir (str): Directory to use as download location
     """
-    from __main__ import CONFIG
-
-    log_level = CONFIG.read_general(const.KEY_LOG_LEVEL)
-
     options = Options()
-    if  log_level != 'DEBUG':
-        options.add_argument('--headless=new')       
+
+    if headless:
+        logger.debug("Headless ignored when attaching to existing Chrome")
+
     options.add_argument(f'--log-level=3')
     options.add_argument('--ignore-certificate-errors')
+    options.add_argument('--user-agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36"')
+    options.add_argument("--disable-blink-features=AutomationControlled")
     options.set_capability('browserVersion', '117')
-    options.add_experimental_option('excludeSwitches', ['enable-logging'])
-    options.add_experimental_option('prefs', {
-        'profile.default_content_settings.popups': 0,
-        'download.default_directory': r'%s' %dir,
-        'download.prompt_for_download': False,
-        'download.directory_upgrade': True
-        })
+
+    if dir:
+        options.add_experimental_option('prefs', {
+            'profile.default_content_settings.popups': 0,
+            'download.default_directory': r'%s' %dir,
+            'download.prompt_for_download': False,
+            'download.directory_upgrade': True
+            })
     
-    logger.debug('Created a headless Chrome driver!')
+    logger.debug('Successfully created a Chrome driver!')
     
-    return webdriver.Chrome(options=options)
+    try:
+        options.add_experimental_option("debuggerAddress", "127.0.0.1:9222")
+        logger.debug("Attempting to attach to existing Chrome session...")
+        driver = webdriver.Chrome(options=options)
+        logger.debug("Attached to existing Chrome session!")
+        return driver
+    except Exception:
+        logger.debug("No debug Chrome found, launching new instance...")
+        return webdriver.Chrome(options=options)
