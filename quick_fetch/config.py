@@ -1,4 +1,4 @@
-from configparser import ConfigParser
+from configparser import ConfigParser, Error as ConfigError
 from ast import literal_eval
 from shutil import copy
 
@@ -47,6 +47,19 @@ class QuickFetchConfig(ConfigParser):
     def read_hotkey(self, key):
         """Get values for keys present in the Hotkey section of the config"""
         return self.get(const.SECTION_HOTKEY, key)
+
+    def read_download_timeout(self):
+        """Return the browser download timeout in whole seconds."""
+        section = const.SECTION_GENERAL
+        key = const.KEY_DOWNLOAD_TIMEOUT
+        error = f"[{section}] {key} must be a positive whole number of seconds"
+        try:
+            timeout = self.getint(section, key)
+        except (ConfigError, ValueError) as exc:
+            raise ValueError(error) from exc
+        if timeout <= 0:
+            raise ValueError(error)
+        return timeout
     
     def get_section(self, section):
         """Get all items present in a section of the config"""

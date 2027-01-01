@@ -51,6 +51,8 @@ jobs:
 
           with patch.object(constants, "CONFIG_FILE", example):
               config = QuickFetchConfig()
-              assert int(config.read_general(constants.KEY_DOWNLOAD_TIMEOUT)) > 0
+              assert config.read_download_timeout() == 120
               assert config.read_hotkey(constants.KEY_EXIT).strip()
           '@ | .venv/Scripts/python -
+      - name: Run offline browser download tests
+        run: .venv/Scripts/python -m unittest discover -s tests
