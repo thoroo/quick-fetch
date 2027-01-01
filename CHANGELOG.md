@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Raised the minimum Python version to 3.10.
+- Updated certifi, idna, Pygments, Requests, and urllib3 to fix 13 Dependabot alerts.
 
 ## 0.4.0
 
