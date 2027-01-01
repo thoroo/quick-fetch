@@ -30,7 +30,7 @@ pytweening==1.2.0
 pywin32==310
 pywinauto==0.6.8
 readchar==4.1.0
-requests==2.32.3
+requests==2.33.0
 rich==13.7.1
 runs==1.2.2
 selenium==4.22.0
