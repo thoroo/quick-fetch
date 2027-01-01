@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Raised the minimum Python version to 3.10.
+
 ## 0.4.0
 
 - Added automatic image downloads from a URL list. Skipped and failed URLs stay in the list.
