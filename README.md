@@ -1,7 +1,7 @@
 # QuickFetch
 
 [![CI](https://github.com/thoroo/quick-fetch/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/thoroo/quick-fetch/actions/workflows/ci.yml)
-[![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-3776AB?logo=python&logoColor=white)](#installation)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](#installation)
 [![License GPLv3](https://img.shields.io/badge/License-GPLv3-blue)](LICENSE)
 
 QuickFetch is a minimal Python package designed to automate the process of downloading a file or image from an active web browser tab when a keyboard button is pressed. It uses `pyautogui` to interact with the user's system and `selenium` to control a headless Chrome driver. QuickFetch is primarily designed for personal use but should be flexible enough to be applicable to other situations.
@@ -38,7 +38,7 @@ git clone https://github.com/thoroo/quick-fetch
 cd quick-fetch
 ```
 
-- Note that QuickFetch **requires** '>= Python 3.8.0'
+- QuickFetch requires **Python 3.10 or later**.
 - Currently **only** runs using Chrome driver
 
 ## Usage
