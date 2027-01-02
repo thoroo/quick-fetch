@@ -81,7 +81,18 @@ You can configure custom hotkeys for the following actions:
 - **Next Page**: Key to move to the next page. Defaults to `Right`.
 - **Previous Page**: Key to move to the previous page. Defaults to `Left`.
 
-QuickFetch registers shortcuts for the selected profile's action groups and pagination images. Omit a shortcut or leave it blank to disable it. Esc always exits. Active shortcuts must be distinct and cannot begin with another active shortcut.
+QuickFetch registers shortcuts for the selected profile's action groups and pagination images. Omit a shortcut in `config.ini` or leave it blank to disable that default. Esc always exits. Active shortcuts must be distinct and cannot begin with another active shortcut.
+
+To override Direct or Indirect shortcuts for one manual instruction, add a `bindings` object alongside its action groups.
+
+```json5
+bindings: {
+    direct: ['home', 'ctrl+shift+d'],
+    indirect: [],
+}
+```
+
+In this example either shortcut runs Direct, and the Indirect steps are kept with no shortcut registered for them. If you omit either entry, that action group uses its shortcut from `config.ini`. QuickFetch only registers shortcuts for action groups the instruction defines.
 
 ### Instructions
 

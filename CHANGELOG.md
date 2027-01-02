@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added per-instruction keyboard bindings for Direct and Indirect actions. Use a list to assign multiple shortcuts to an action or an empty list to disable its shortcuts.
 - Added keyboard navigation and immediate numeric selection to the startup menus. Group names appear alongside instruction labels, and bundled destinations can be customized by copying instructions. Normal logs show a batch count, with individual URLs in debug output.
 - Fixed shutdown so Esc skips pending manual actions and QuickFetch stops ChromeDriver while leaving attached Chrome open.
 - Updated the bundled Civitai instruction to target original images directly.

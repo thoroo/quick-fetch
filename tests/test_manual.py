@@ -8,6 +8,7 @@ from unittest.mock import Mock, call, patch
 
 from quick_fetch import __main__ as cli
 from quick_fetch import constants, fetch, hotkeys, page_navigator
+from quick_fetch.config import DEFAULT_CONFIG
 from quick_fetch.instructions import validate_instructions
 
 
@@ -136,6 +137,60 @@ class ManualTests(unittest.TestCase):
             unhook.assert_called_once_with(escape.return_value)
             driver.quit.assert_called_once()
 
+    def test_instruction_bindings_override_defaults_and_dispatch_the_same_action(self):
+        direct = {"click": "//a"}
+        indirect = {"click": "//b"}
+        defaults = DEFAULT_CONFIG[constants.SECTION_HOTKEY]
+        for instruction, expected, actions in (
+            ({"indirect": indirect}, ["f4", "end"], [indirect]),
+            (
+                {"direct": direct, "indirect": indirect, "bindings": {"indirect": []}},
+                ["f4", "home"], [direct],
+            ),
+            ({"direct": direct, "indirect": indirect}, ["f4", "home", "end"], [direct, indirect]),
+            (
+                {"direct": direct, "indirect": indirect, "bindings": {"direct": ["f6", " f7 "]}},
+                ["f4", "f6", "f7", "end"], [direct, direct, indirect],
+            ),
+        ):
+            with self.subTest(instruction=instruction), ExitStack() as stack:
+                profile = manual_profile(**instruction)
+                enqueue = Mock()
+                keycodes = {
+                    key: (((code,),),)
+                    for code, key in enumerate(("esc", "f4", "home", "end", "f6", "f7"))
+                }
+                stack.enter_context(patch.object(hotkeys, "parse_hotkey_combinations",
+                                                 side_effect=keycodes.__getitem__))
+                stack.enter_context(patch.object(hotkeys, "on_press_key"))
+                stack.enter_context(patch.object(hotkeys, "unhook"))
+                remove = stack.enter_context(patch.object(hotkeys, "remove_hotkey"))
+                add = stack.enter_context(patch.object(hotkeys, "add_hotkey",
+                                                       side_effect=lambda key, *_args, **_kwargs: key))
+                dispatch = stack.enter_context(patch.object(hotkeys, "run_actions"))
+                with hotkeys.register_hotkeys(defaults, profile, enqueue):
+                    self.assertEqual([entry.args[0] for entry in add.call_args_list], expected)
+                    for entry in add.call_args_list[1:]:
+                        entry.args[1]()
+                    dispatch.assert_not_called()
+                    for entry in enqueue.call_args_list:
+                        entry.args[0]()
+                    self.assertEqual(dispatch.call_args_list, [call(group) for group in actions])
+                self.assertEqual(remove.call_args_list, [call(key) for key in reversed(expected)])
+                if "indirect" in instruction:
+                    self.assertEqual(profile.actions["indirect"], indirect)
+
+    def test_instruction_bindings_require_shortcut_lists_for_action_groups(self):
+        for bindings, message in (
+            (None, "bindings must be an object"),
+            ({"page_next": ["f6"]}, r"bindings\.page_next"),
+            ({"direct": "f6"}, r"bindings\.direct.*list"),
+            ({"direct": [42]}, r"bindings\.direct.*non-empty string"),
+            ({"direct": [" "]}, r"bindings\.direct.*non-empty string"),
+        ):
+            with self.subTest(bindings=bindings), self.assertRaisesRegex(ValueError, message):
+                manual_profile(direct={"click": "//a"}, bindings=bindings)
+
     def test_conflicting_shortcuts_fail_before_registering_hooks(self):
         profile = manual_profile(direct={"click": "//a"}, indirect={"click": "//b"})
         aliases = {
@@ -159,6 +214,26 @@ class ManualTests(unittest.TestCase):
                         self.fail("Conflicting shortcuts were registered")
                 add.assert_not_called()
                 escape.assert_not_called()
+
+    def test_overlapping_instruction_shortcuts_fail_before_registering_hooks(self):
+        profile = manual_profile(
+            direct={"click": "//a"}, bindings={"direct": ["ctrl+a", "right ctrl+a, b"]},
+        )
+        keycodes = {
+            "esc": (((1,),),),
+            "ctrl+a": (((29, 30), (30, 157)),),
+            "right ctrl+a, b": (((30, 157),), ((48,),)),
+        }
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(hotkeys, "parse_hotkey_combinations",
+                                             side_effect=keycodes.__getitem__))
+            add = stack.enter_context(patch.object(hotkeys, "add_hotkey"))
+            escape = stack.enter_context(patch.object(hotkeys, "on_press_key"))
+            with self.assertRaisesRegex(ValueError, r"bindings\.direct.*conflicts with bindings\.direct"):
+                with hotkeys.register_hotkeys({}, profile, Mock()):
+                    self.fail("Overlapping instruction shortcuts were registered")
+            add.assert_not_called()
+            escape.assert_not_called()
 
     def test_exit_bound_to_escape_uses_the_single_escape_hook(self):
         profile = manual_profile(direct={"click": "//a"})

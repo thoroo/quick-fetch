@@ -9,34 +9,41 @@ from quick_fetch.page_navigator import click_navigator
 
 
 def _bindings(hotkeys, profile):
-    callbacks = {const.KEY_EXIT: None}
+    candidates = [(const.KEY_EXIT, hotkeys.get(const.KEY_EXIT, ""), None)]
     for key, group in ((const.KEY_DOWNLOAD_DIRECT, "direct"), (const.KEY_DOWNLOAD_INDIRECT, "indirect")):
-        if group in profile.actions:
-            callbacks[key] = lambda group=group: run_actions(profile.actions[group])
+        if group not in profile.actions:
+            continue
+        callback = lambda group=group: run_actions(profile.actions[group])
+        if group in profile.bindings:
+            candidates.extend((f"bindings.{group}", shortcut, callback) for shortcut in profile.bindings[group])
+        else:
+            candidates.append((key, hotkeys.get(key, ""), callback))
     for key, control in ((const.KEY_NEXT_PAGE, "page_next"), (const.KEY_PREVIOUS_PAGE, "page_prev")):
         if control in profile.pagination:
-            callbacks[key] = lambda control=control: click_navigator(profile.pagination[control])
+            callback = lambda control=control: click_navigator(profile.pagination[control])
+            candidates.append((key, hotkeys.get(key, ""), callback))
 
     escape = parse_hotkey_combinations("esc")
     escape_codes = {code for combo in escape[0] for code in combo}
-    shortcuts = {}
+    shortcuts = []
     bindings = []
-    for name, callback in callbacks.items():
-        shortcut = hotkeys.get(name, "").strip()
+    for name, shortcut, callback in candidates:
+        shortcut = shortcut.strip()
         if not shortcut:
             continue
+        source = name if name.startswith("bindings.") else f"[Hotkeys] {name}"
         try:
             steps = parse_hotkey_combinations(shortcut)
         except ValueError as exc:
-            raise ValueError(f"[Hotkeys] {name} has an invalid shortcut {shortcut!r}: {exc}") from exc
+            raise ValueError(f"{source} has an invalid shortcut {shortcut!r}: {exc}") from exc
         if name == const.KEY_EXIT and steps == escape:
             continue
         if any(escape_codes.intersection(combo) for step in steps for combo in step):
-            raise ValueError(f"[Hotkeys] {name} ({shortcut}) conflicts with Esc")
-        for other, other_steps in shortcuts.items():
+            raise ValueError(f"{source} ({shortcut}) conflicts with Esc")
+        for other, other_shortcut, other_steps in shortcuts:
             if all(set(step).intersection(other_step) for step, other_step in zip(steps, other_steps)):
-                raise ValueError(f"[Hotkeys] {name} ({shortcut}) conflicts with {other}")
-        shortcuts[name] = steps
+                raise ValueError(f"{source} ({shortcut}) conflicts with {other} ({other_shortcut})")
+        shortcuts.append((name, shortcut, steps))
         bindings.append((shortcut, callback))
     return bindings
 

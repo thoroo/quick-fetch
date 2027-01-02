@@ -5,6 +5,9 @@ from pathlib import Path
 from quick_fetch import constants as const
 
 
+MANUAL_ACTION_GROUPS = ("direct", "indirect")
+
+
 @dataclass
 class Profile:
     actions: dict
@@ -13,6 +16,7 @@ class Profile:
     input_file: Path | None = None
     check_against_dir: Path | None = None
     pagination: dict[str, Path] = field(default_factory=dict)
+    bindings: dict[str, list[str]] = field(default_factory=dict)
 
     def validate_paths(self):
         for key, image in self.pagination.items():
@@ -121,7 +125,7 @@ def _validate_manual_actions(actions, group, output_kinds):
 
 
 def _manual_output_kind(config):
-    groups = {name: config[name] for name in ("direct", "indirect") if name in config}
+    groups = {name: config[name] for name in MANUAL_ACTION_GROUPS if name in config}
     output_kinds = set()
     for group, actions in groups.items():
         _validate_manual_actions(actions, group, output_kinds)
@@ -132,6 +136,22 @@ def _manual_output_kind(config):
     if "directory" in output_kinds:
         return "directory"
     return "file or directory"
+
+
+def _manual_bindings(config):
+    bindings = config.get("bindings", {})
+    if not isinstance(bindings, dict):
+        raise ValueError("bindings must be an object")
+
+    validated = {}
+    for group, shortcuts in bindings.items():
+        if group not in MANUAL_ACTION_GROUPS:
+            raise ValueError(f"bindings.{group}: expected direct or indirect")
+        label = f"bindings.{group}"
+        if not isinstance(shortcuts, list):
+            raise ValueError(f"{label} must be a list of keyboard shortcuts")
+        validated[group] = [_text(shortcut, label).strip() for shortcut in shortcuts]
+    return validated
 
 
 def find_automatic_action(instructions):
@@ -146,11 +166,13 @@ def _profile(mode, config, *, output_override=None):
 
     input_file = None
     pagination = {}
+    bindings = {}
     if mode == "manual":
         pagination = {key: _path(config[key], key) for key in ("page_next", "page_prev") if key in config}
-        if not pagination and not any(group in config for group in ("direct", "indirect")):
+        if not pagination and not any(group in config for group in MANUAL_ACTION_GROUPS):
             raise ValueError('define a "direct" or "indirect" action group or a pagination image')
         output_kind = _manual_output_kind(config)
+        bindings = _manual_bindings(config)
     else:
         output_kind = "directory"
         input_file = _path(config.get("input_file"), "input_file")
@@ -163,7 +185,7 @@ def _profile(mode, config, *, output_override=None):
     output = _path(config.get("output") if output_override is None else output_override, "output")
     check_dir = config.get("check_against_dir")
     check_dir = _path(check_dir, "check_against_dir") if check_dir else None
-    return Profile(config, output, output_kind, input_file, check_dir, pagination)
+    return Profile(config, output, output_kind, input_file, check_dir, pagination, bindings)
 
 
 def instruction_sections(data):
