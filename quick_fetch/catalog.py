@@ -14,6 +14,7 @@ class CatalogEntry:
     mode: str
     name: str
     label: str
+    group: str | None
     bundled: bool
     enabled: bool
     data: dict
@@ -43,6 +44,12 @@ def load_catalog(settings):
             try:
                 with source.open(encoding="utf-8") as file:
                     data = json5.load(file)
+                group = None
+                if isinstance(data, dict) and "group" in data:
+                    group = data.pop("group")
+                    if not isinstance(group, str) or not group.strip():
+                        raise ValueError("group must be a non-empty string")
+                    group = group.strip()
                 for mode, name, recipe in instruction_sections(data):
                     key = _setting_key(source, mode, name)
                     enabled = settings.getboolean(const.SECTION_ENABLED, key, fallback=True)
@@ -51,7 +58,7 @@ def load_catalog(settings):
                     label = recipe.get("label", name)
                     if not isinstance(label, str) or not label.strip():
                         raise ValueError(f"{mode}/{name}: label must be a non-empty string")
-                    entries.append(CatalogEntry(source, mode, name, label, bundled, enabled, recipe,
+                    entries.append(CatalogEntry(source, mode, name, label, group, bundled, enabled, recipe,
                                                 profile, override))
             except (OSError, ValueError) as exc:
                 raise ValueError(f"{source}: {exc}") from exc
@@ -70,7 +77,8 @@ def copy_to_custom(entry, filename):
     recipe = dict(entry.data)
     if entry.output_override is not None:
         recipe["output"] = entry.output_override
-    data = {entry.mode: {entry.name: recipe}}
+    data = {"group": entry.group} if entry.group else {}
+    data[entry.mode] = {entry.name: recipe}
     contents = json5.dumps(data, indent=4) + "\n"
     file = target.open("x", encoding="utf-8")
     try:

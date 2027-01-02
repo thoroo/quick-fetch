@@ -89,6 +89,8 @@ QuickFetch ships Civitai, Scrolller, and Unsplash recipes in [`catalog/default/`
 
 Put custom `.json5` files directly in `catalog/`. Put each instruction under `manual` or `automatic` and set its destination with `output`. The instruction key supplies its menu name unless you provide a `label`. Bundled entries display `(default)` after the name, so **Civitai (default)** and a custom **Civitai** can both be enabled. QuickFetch saves selections and bundled destination overrides in `config.ini`. Git ignores that file and the custom recipes.
 
+Set an optional top-level `group` such as `group: 'Civitai'` alongside `manual` and `automatic` to show those recipes in a **Civitai >** submenu. Each download mode shows only its enabled recipes. **Manage instructions** shows both modes and lets you enable or disable recipes individually. Files that use the same group name share a submenu.
+
 When upgrading an older checkout, copy `settings/config.ini` to the project root and move your instructions into a JSON5 file directly under `catalog/`. Nest any older top-level instructions under `manual` or `automatic` as appropriate.
 
 An automatic instruction looks like this.

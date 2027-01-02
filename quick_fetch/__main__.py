@@ -46,15 +46,41 @@ def _copy_instruction(entry):
             return
 
 
+def _select_catalog_entry(entries, title, *, display):
+    groups = {}
+    options = []
+    for entry in entries:
+        if entry.group is None:
+            options.append(entry)
+        else:
+            if entry.group not in groups:
+                options.append(entry.group)
+                groups[entry.group] = []
+            groups[entry.group].append(entry)
+
+    def display_option(option):
+        if option is None:
+            return "Back"
+        if isinstance(option, str):
+            return f"{option} >"
+        return display(option)
+
+    while True:
+        choice = _select([*options, None], title, "Select instruction: ", display=display_option)
+        if not isinstance(choice, str):
+            return choice
+        entry = _select([*groups[choice], None], f"\n{choice}", "Select instruction: ", display=display_option)
+        if entry is not None:
+            return entry
+
+
 def _manage_instructions(settings, entries):
     while entries:
         def display(entry):
-            if entry is None:
-                return "Back"
             status = "enabled" if entry.enabled else "disabled"
             return f"{entry.display_name} [{entry.mode.capitalize()}, {status}]"
 
-        entry = _select([*entries, None], "\nManage instructions", "Select instruction: ", display=display)
+        entry = _select_catalog_entry(entries, "\nManage instructions", display=display)
         if entry is None:
             return
 
@@ -80,14 +106,11 @@ def _select_instruction(entries, name):
         counts = Counter(entry.display_name for entry in entries)
 
         def display(entry):
-            if entry is None:
-                return "Back"
             if counts[entry.display_name] == 1:
                 return entry.display_name
             return f"{entry.display_name} [{entry.setting_key}]"
 
-        return _select([*entries, None], "\nWhich instruction should be used?", "Select instruction: ",
-                       display=display)
+        return _select_catalog_entry(entries, "\nWhich instruction should be used?", display=display)
 
     matches = [entry for entry in entries if name in (entry.display_name, entry.setting_key)]
     if not matches:

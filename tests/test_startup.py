@@ -58,6 +58,7 @@ class StartupTests(unittest.TestCase):
         for instructions, message in (
             ("{}", "No profiles configured"),
             ("{manual: {}}", 'Mode "manual" must contain'),
+            ("{group: '', manual: {}}", "group must be a non-empty string"),
             ("{manual: {demo: {output: 'out', direct: {download: {method: 'image'}}}}}", "xpath"),
             ("{automatic: {demo: {output: 'out', input_file: 'missing.txt',"
              " save_from_url: {xpath: '//img'}}}}", "existing file"),
@@ -69,6 +70,45 @@ class StartupTests(unittest.TestCase):
                         self.assertNotEqual(cli.main(args), 0)
                     self.assertIn(message, log.output[0])
                     run.assert_not_called()
+
+    def test_group_submenus_filter_by_mode_and_allow_back_navigation(self):
+        self.instructions.write_text("""{
+            group: 'Example',
+            manual: {
+                first: {output: 'first', direct: {download: 'image'}},
+                second: {output: 'second', direct: {download: 'image'}},
+            },
+            automatic: {
+                batch: {output: 'batch', input_file: 'urls.txt', save_from_url: {xpath: '//img'}},
+            },
+        }""", encoding="utf-8")
+        (self.root / "urls.txt").touch()
+
+        with patch("builtins.input", side_effect=["1", "3", "1", "2"]), redirect_stdout(StringIO()) as output:
+            self.assertEqual(cli.main(["--dry-run", "--mode", "manual"]), 0)
+        self.assertIn("1. Example >", output.getvalue())
+        self.assertIn("Profile: manual/second", output.getvalue())
+        self.assertNotIn("batch", output.getvalue())
+
+        with patch("builtins.input", side_effect=["1", "1"]), redirect_stdout(StringIO()) as output:
+            self.assertEqual(cli.main(["--dry-run", "--mode", "automatic"]), 0)
+        self.assertIn("Profile: automatic/batch", output.getvalue())
+        self.assertNotIn("first", output.getvalue())
+        self.assertNotIn("second", output.getvalue())
+
+        with patch("builtins.input", side_effect=["3", "1", "2", "1", "2", "4"]):
+            with redirect_stdout(StringIO()) as output:
+                self.assertEqual(cli.main([]), 0)
+        self.assertIn("3. batch [Automatic, enabled]\n", output.getvalue())
+
+        with patch("builtins.input", side_effect=["1", "1"]), redirect_stdout(StringIO()) as output:
+            self.assertEqual(cli.main(["--dry-run", "--mode", "manual"]), 0)
+        self.assertIn("Profile: manual/first", output.getvalue())
+        self.assertNotIn("second", output.getvalue())
+
+        with redirect_stdout(StringIO()) as output:
+            self.assertEqual(cli.main(["--dry-run", "--mode", "automatic", "--profile", "batch"]), 0)
+        self.assertIn("Profile: automatic/batch", output.getvalue())
 
     def test_manage_disables_bundled_recipe_across_restarts(self):
         self.install_defaults()
@@ -94,7 +134,7 @@ class StartupTests(unittest.TestCase):
     def test_manage_shows_only_mode_and_enabled_status_at_each_log_level(self):
         self.install_defaults()
         self.instructions.write_text(
-            "{manual: {demo: {output: 'out', direct: {download: 'image'}}}}",
+            "{group: 'Example', manual: {demo: {output: 'out', direct: {download: 'image'}}}}",
             encoding="utf-8",
         )
         for level in ("INFO", "DEBUG"):
@@ -103,11 +143,12 @@ class StartupTests(unittest.TestCase):
                 config.set(constants.SECTION_GENERAL, constants.KEY_LOG_LEVEL, level)
                 with self.config.open("w", encoding="utf-8") as file:
                     config.write(file)
-                with patch("builtins.input", side_effect=["2", "5", "3"]):
+                with patch("builtins.input", side_effect=["2", "4", "2", "5", "3"]):
                     with redirect_stdout(StringIO()) as output:
                         self.assertEqual(cli.main([]), 0)
                 self.assertIn("1. Civitai (default) [Manual, enabled]\n", output.getvalue())
-                self.assertIn("4. demo [Manual, enabled]\n", output.getvalue())
+                self.assertIn("1. demo [Manual, enabled]\n", output.getvalue())
+                self.assertIn("4. Example >", output.getvalue())
 
     def test_manage_copies_current_destination_and_preserves_bundled_recipe(self):
         self.install_defaults()
