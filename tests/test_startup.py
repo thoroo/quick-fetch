@@ -71,12 +71,12 @@ class StartupTests(unittest.TestCase):
                     self.assertIn(message, log.output[0])
                     run.assert_not_called()
 
-    def test_group_submenus_filter_by_mode_and_allow_back_navigation(self):
+    def test_grouped_instructions_are_selectable_without_submenus(self):
         self.instructions.write_text("""{
-            group: 'Example',
+            group: 'First',
             manual: {
                 first: {output: 'first', direct: {download: 'image'}},
-                second: {output: 'second', direct: {download: 'image'}},
+                second: {label: 'First collection', output: 'second', direct: {download: 'image'}},
             },
             automatic: {
                 batch: {output: 'batch', input_file: 'urls.txt', save_from_url: {xpath: '//img'}},
@@ -84,31 +84,32 @@ class StartupTests(unittest.TestCase):
         }""", encoding="utf-8")
         (self.root / "urls.txt").touch()
 
-        with patch("builtins.input", side_effect=["1", "3", "1", "2"]), redirect_stdout(StringIO()) as output:
+        with patch("builtins.input", side_effect=["2"]), redirect_stdout(StringIO()) as output:
             self.assertEqual(cli.main(["--dry-run", "--mode", "manual"]), 0)
-        self.assertIn("1. Example >", output.getvalue())
-        self.assertIn("Profile: manual/second", output.getvalue())
+        self.assertIn("1. first\n", output.getvalue())
+        self.assertIn("2. First collection\n", output.getvalue())
+        self.assertIn("Profile: manual/First collection", output.getvalue())
         self.assertNotIn("batch", output.getvalue())
 
-        with patch("builtins.input", side_effect=["1", "1"]), redirect_stdout(StringIO()) as output:
-            self.assertEqual(cli.main(["--dry-run", "--mode", "automatic"]), 0)
+        with patch("builtins.input", side_effect=["1", "3", "2", "1"]), redirect_stdout(StringIO()) as output:
+            self.assertEqual(cli.main(["--dry-run"]), 0)
+        self.assertIn("1. First / batch", output.getvalue())
         self.assertIn("Profile: automatic/batch", output.getvalue())
-        self.assertNotIn("first", output.getvalue())
-        self.assertNotIn("second", output.getvalue())
 
-        with patch("builtins.input", side_effect=["3", "1", "2", "1", "2", "4"]):
+        with patch("builtins.input", side_effect=["3", "2", "2", "4", "4"]):
             with redirect_stdout(StringIO()) as output:
                 self.assertEqual(cli.main([]), 0)
-        self.assertIn("3. batch [Automatic, enabled]\n", output.getvalue())
+        self.assertIn("3. First / batch [Automatic, enabled]\n", output.getvalue())
 
-        with patch("builtins.input", side_effect=["1", "1"]), redirect_stdout(StringIO()) as output:
+        with patch("builtins.input", side_effect=["1"]), redirect_stdout(StringIO()) as output:
             self.assertEqual(cli.main(["--dry-run", "--mode", "manual"]), 0)
         self.assertIn("Profile: manual/first", output.getvalue())
-        self.assertNotIn("second", output.getvalue())
+        self.assertNotIn("batch", output.getvalue())
 
-        with redirect_stdout(StringIO()) as output:
-            self.assertEqual(cli.main(["--dry-run", "--mode", "automatic", "--profile", "batch"]), 0)
-        self.assertIn("Profile: automatic/batch", output.getvalue())
+        for name in ("batch", "First / batch"):
+            with redirect_stdout(StringIO()) as output:
+                self.assertEqual(cli.main(["--dry-run", "--mode", "automatic", "--profile", name]), 0)
+            self.assertIn("Profile: automatic/batch", output.getvalue())
 
     def test_manage_disables_bundled_recipe_across_restarts(self):
         self.install_defaults()
@@ -118,6 +119,7 @@ class StartupTests(unittest.TestCase):
         run.assert_not_called()
         self.assertIn("3. Unsplash (default) [Manual, enabled]\n", output.getvalue())
         self.assertIn("3. Unsplash (default) [Manual, disabled]\n", output.getvalue())
+        self.assertNotIn("Set destination", output.getvalue())
 
         with patch("builtins.input", side_effect=["1", "1"]), redirect_stdout(StringIO()) as output:
             self.assertEqual(cli.main(["--dry-run"]), 0)
@@ -147,8 +149,7 @@ class StartupTests(unittest.TestCase):
                     with redirect_stdout(StringIO()) as output:
                         self.assertEqual(cli.main([]), 0)
                 self.assertIn("1. Civitai (default) [Manual, enabled]\n", output.getvalue())
-                self.assertIn("1. demo [Manual, enabled]\n", output.getvalue())
-                self.assertIn("4. Example >", output.getvalue())
+                self.assertIn("4. Example / demo [Manual, enabled]\n", output.getvalue())
 
     def test_manage_copies_current_destination_and_preserves_bundled_recipe(self):
         self.install_defaults()
@@ -158,10 +159,13 @@ class StartupTests(unittest.TestCase):
             "{manual: {existing: {output: 'existing', direct: {download: 'image'}}}}", encoding="utf-8"
         )
         existing = self.instructions.read_bytes()
+        settings = QuickFetchConfig()
+        settings.save_instruction_setting(
+            constants.SECTION_OUTPUTS, "default/civitai.json5/manual/civitai", "%USERPROFILE%/bundled",
+        )
 
         with patch("builtins.input", side_effect=[
-            "2", "1", "2", "%USERPROFILE%/bundled",
-            "1", "3", "custom.json5", "civitai.json5", "6", "3",
+            "2", "1", "2", "custom.json5", "civitai.json5", "6", "3",
         ]), redirect_stdout(StringIO()) as output:
             self.assertEqual(cli.main([]), 0)
         self.assertIn("filename is already in use", output.getvalue())

@@ -4,7 +4,6 @@ import shutil
 from zipfile import ZipFile
 
 import chime
-from colorama import Fore
 
 from quick_fetch import constants as const
 from quick_fetch import logger
@@ -79,7 +78,7 @@ def is_downloaded():
 
     if len(os.listdir(TEMP_DIR.name)) == 0:
         logger.error(
-            f'Download was not able to start! Most likely a {Fore.RED}"404 Not Found"{Fore.WHITE}. {Fore.YELLOW}Skipping!{Fore.WHITE}'
+            'Download was not able to start! Most likely a "404 Not Found". Skipping!'
         )
         if USE_SOUND:
             chime.error()

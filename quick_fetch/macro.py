@@ -38,7 +38,7 @@ def _save_pending(queue, previous_text, pending):
 
 
 def _process_url(driver, wait, url, xpath, attr):
-    logger.info(f"Processing URL: {url}")
+    logger.debug("Processing URL: %s", url)
     try:
         driver.get(url)
         try:
@@ -90,6 +90,7 @@ def run_macro():
     retry = []
     pending_count = len(urls)
 
+    logger.info("Processing %d queued URL(s).", pending_count)
     try:
         for index, url in enumerate(urls):
             outcome, reason = _process_url(DRIVER, wait, url, xpath, attr)

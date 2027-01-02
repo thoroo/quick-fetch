@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added named recipe groups that open as submenus in Manual, Automatic, and Manage instructions.
+- Added keyboard navigation and immediate numeric selection to the startup menus. Group names appear alongside recipe labels, and bundled destinations can be customized by copying recipes. Normal logs show a batch count, with individual URLs in debug output.
 - Added a recipe catalog with bundled and custom instructions, per-instruction destinations, and persistent selections. QuickFetch generates the root `config.ini` from built-in defaults when needed.
 - Added tag-triggered GitHub Releases with version checks, Windows smoke tests, and notes from this changelog.
 - Fixed browser ZIP extraction so it uses the configured download folder, preserves existing destinations, and cleans up after failed extraction.

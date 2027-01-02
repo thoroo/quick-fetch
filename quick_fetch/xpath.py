@@ -1,5 +1,4 @@
 import re
-from colorama import Fore
 from quick_fetch import logger
 from quick_fetch.driver import element_exist
 from quick_fetch.file import build_filename
@@ -12,13 +11,13 @@ def build_name_from_xpath(DRIVER, XPATH_STRING1, XPATH_STRING2):
         string1 = re.sub(r' /.*', '', string1)
 
     else:
-        logger.warn(f'Unable to find the following element: "{XPATH_STRING1}". {Fore.YELLOW}Skipping!{Fore.WHITE}')
+        logger.warning(f'Unable to find the following element: "{XPATH_STRING1}". Skipping!')
         return
     
     if element_exist(DRIVER, XPATH_STRING2):
         string2 = DRIVER.find_element(By.XPATH, XPATH_STRING2).text
     else:
-        logger.warning('Unable to find XPath for "String2". {Fore.YELLOW}Skipping!{Fore.WHITE}')
+        logger.warning('Unable to find XPath for "String2". Skipping!')
         string2 = ''
 
     string_meta = f'{string1} ({string2})'
@@ -26,7 +25,7 @@ def build_name_from_xpath(DRIVER, XPATH_STRING1, XPATH_STRING2):
     reserved_chars = ['<', '>', ':', '"', '/', '\\', '|', '?', '*']
     string_meta = string_meta.translate({ord(char): '' for char in reserved_chars})
 
-    logger.info(f'Found the following metadata: {Fore.YELLOW}"{string_meta}"{Fore.WHITE}')
+    logger.info(f'Found the following metadata: "{string_meta}"')
         
     return build_filename(string_meta)
 

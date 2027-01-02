@@ -10,7 +10,6 @@ from urllib.parse import parse_qs, urlparse
 import chime
 import pyperclip
 import requests
-from colorama import Fore
 
 from quick_fetch import logger
 from quick_fetch.driver import set_download_directory
@@ -259,7 +258,7 @@ def download(download_type):
                         for old, new in replace_rules:
                             url = url.replace(old, new)
 
-                    logger.debug(f'Found URL for download: {Fore.BLUE}{url}{Fore.WHITE}')
+                    logger.debug(f'Found URL for download: {url}')
 
                     if download_image(url):
                         downloaded_any = True
@@ -322,6 +321,6 @@ def download(download_type):
         logger.error(f"Unsupported download type: {download_type!r}")
         return
 
-    logger.info(f'{Fore.GREEN}File was successfully downloaded!{Fore.WHITE}')
+    logger.info('File was successfully downloaded!')
     if USE_SOUND:
         chime.success()

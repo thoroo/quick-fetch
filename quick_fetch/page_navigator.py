@@ -3,7 +3,6 @@ from urllib.parse import urlparse
 import chime
 import pyautogui
 import pyperclip
-from colorama import Fore
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
@@ -49,7 +48,7 @@ def click_navigator(image):
 def click_on_page(xpath):
     from __main__ import DRIVER
     try:
-        logger.debug(f'Clicking on the following element: {Fore.BLUE}{xpath}{Fore.WHITE}')
+        logger.debug(f'Clicking on the following element: {xpath}')
         WebDriverWait(DRIVER, timeout=10, poll_frequency=2).until(EC.element_to_be_clickable((By.XPATH, xpath))).click()
     except Exception as e:
         logger.error(f'An error occurred while clicking on the element: {e}')

@@ -5,7 +5,6 @@ import validators
 import chime
 import os
 
-from colorama import Fore
 from quick_fetch import logger
 from quick_fetch.driver import find_chrome
 
@@ -19,7 +18,7 @@ def get_mapped_key(type):
 def is_valid_url(url):
     from __main__ import USE_SOUND
     if validators.url(url):        
-        logger.info(f'Found the following URL: {Fore.BLUE}{url}{Fore.WHITE}')
+        logger.debug("Found the following URL: %s", url)
         return True
     else:
         logger.error(f'Could not find a valid URL!')
@@ -55,8 +54,6 @@ def get_url_from_window():
 def get_url_from_chrome_window():
     current_chrome = find_chrome()
     url = 'https://' + current_chrome.child_window(title='Address and search bar', control_type='Edit').get_value()
-    logger.info(f'Found the following URL: {Fore.BLUE}{url}{Fore.WHITE}')
-
     if is_valid_url(url):
         return url
 
@@ -71,7 +68,7 @@ def move_to_url():
         logger.error("No URL found in clipboard.")
         return False
 
-    logger.debug(f"Opening URL in browser: {Fore.BLUE}{url}{Fore.WHITE}")
+    logger.debug(f"Opening URL in browser: {url}")
 
     try:
         # Make sure the browser session is still alive

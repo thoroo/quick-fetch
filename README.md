@@ -44,7 +44,7 @@ cd quick-fetch
 ## Usage
 On Windows, run `run.bat` from any working directory. You can also run `python -m quick_fetch` after installing the dependencies and preparing Chrome. If `config.ini` is missing, QuickFetch creates it in the project root using the defaults below. Relative paths in recipes and destination overrides start at the project root.
 
-Choose a mode and then an instruction. The menus show enabled instructions for each mode.
+Choose a mode and then an instruction. Use Up and Down to move, Enter to select, and Esc to go back or exit from the startup menu. In an interactive terminal, type the number beside an option to select it automatically. If that number also begins a longer option number, the menu waits briefly for the next digit. The menus show enabled instructions for each mode.
 
 - **Manual** uses hotkeys to run direct or indirect actions. Hover over the image or link before pressing the configured hotkey. Set `output` to a directory for downloads or a file for the `append` action. QuickFetch creates missing destinations based on the action, regardless of filename extension. A browser file download specified as an XPath can also use an existing file as its destination. Press Esc to exit.
 - **Automatic** reads a UTF-8 file with one page URL per line. Set `input_file`, the download directory in `output`, and `save_from_url` with an XPath and optional attribute (defaults to `src`). QuickFetch creates the output directory when needed and removes each URL from the input file after saving its image or finding an existing file through the configured duplicate checks. Run the same instruction again to resume with failed and unprocessed URLs. The batch summary reports saved images, existing images, and failures by reason.
@@ -85,11 +85,11 @@ QuickFetch registers shortcuts for the selected profile's action groups and pagi
 
 ### Instructions
 
-QuickFetch ships Civitai, Scrolller, and Unsplash recipes in [`catalog/default/`](catalog/default/), all enabled on first run. Open **Manage instructions** from the startup menu to enable or disable recipes individually, set or reset a bundled recipe's destination, or use **Copy to custom**. A copy starts with the bundled recipe's current destination and can be edited independently.
+QuickFetch ships Civitai, Scrolller, and Unsplash recipes in [`catalog/default/`](catalog/default/), all enabled on first run. Open **Manage instructions** from the startup menu to enable or disable recipes individually or use **Copy to custom**. A copy starts with the bundled recipe's current destination. Edit its `output` field to change the destination.
 
-Put custom `.json5` files directly in `catalog/`. Put each instruction under `manual` or `automatic` and set its destination with `output`. The instruction key supplies its menu name unless you provide a `label`. Bundled entries display `(default)` after the name, so **Civitai (default)** and a custom **Civitai** can both be enabled. QuickFetch saves selections and bundled destination overrides in `config.ini`. Git ignores that file and the custom recipes.
+Put custom `.json5` files directly in `catalog/`. Put each instruction under `manual` or `automatic` and set its destination with `output`. The instruction key supplies its menu name unless you provide a `label`. Bundled entries display `(default)` after the name, so **Civitai (default)** and a custom **Civitai** can both be enabled. QuickFetch saves enabled and disabled states in `config.ini` and honors any existing bundled destination overrides. Git ignores that file and the custom recipes.
 
-Set an optional top-level `group` such as `group: 'Civitai'` alongside `manual` and `automatic` to show those recipes in a **Civitai >** submenu. Each download mode shows only its enabled recipes. **Manage instructions** shows both modes and lets you enable or disable recipes individually. Files that use the same group name share a submenu.
+Set an optional top-level `group` alongside `manual` and `automatic` to give recipes context in the menu. For example, an **Images** recipe with `group: 'Civitai'` appears as **Civitai / Images**. **Manage instructions** shows both modes and lets you enable or disable recipes individually.
 
 When upgrading an older checkout, copy `settings/config.ini` to the project root and move your instructions into a JSON5 file directly under `catalog/`. Nest any older top-level instructions under `manual` or `automatic` as appropriate.
 
