@@ -1,0 +1,67 @@
+name: Windows smoke test
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.10'
+      - name: Create virtual environment
+        run: python -m venv .venv
+      - name: Install pinned dependencies
+        run: .venv/Scripts/python -m pip install -r requirements.txt
+      - name: Check dependency compatibility
+        run: .venv/Scripts/python -m pip check
+      - name: Load the example settings
+        run: |
+          @'
+          from pathlib import Path
+          from unittest.mock import patch
+
+          from quick_fetch import constants
+          from quick_fetch.config import QuickFetchConfig
+
+          example = Path("settings/config.ini.example")
+          if not example.is_file():
+              raise FileNotFoundError(example)
+
+          with patch.object(constants, "CONFIG_FILE", example):
+              config = QuickFetchConfig()
+              assert config.read_download_timeout() == 120
+              assert config.read_hotkey(constants.KEY_EXIT).strip()
+          '@ | .venv/Scripts/python -
+      - name: Verify the launcher from another directory
+        run: |
+          $launcher = Join-Path $PWD 'run.bat'
+          Push-Location $env:RUNNER_TEMP
+          try {
+            & $launcher --check-config
+            if ($LASTEXITCODE -ne 0) { throw 'Launcher configuration check failed' }
+            & $launcher --dry-run --mode manual --profile unsplash
+            if ($LASTEXITCODE -ne 0) { throw 'Launcher preview failed' }
+            $PSNativeCommandUseErrorActionPreference = $false
+            & $launcher --dry-run --mode manual --profile missing
+            if ($LASTEXITCODE -ne 1) { throw 'Launcher did not propagate the failure exit code' }
+          } finally {
+            Pop-Location
+          }
+          if ((Test-Path settings/config.ini) -or (Test-Path settings/instructions.json5)) {
+            throw 'Launcher preview wrote settings files'
+          }
+      - name: Run offline browser download tests
+        run: .venv/Scripts/python -m unittest discover -s tests
+      - name: Verify downloads with headless Chrome
+        run: |
+          $env:PATH = "$env:CHROMEWEBDRIVER;$env:PATH"
+          .venv/Scripts/python -m unittest discover -s tests -p chrome_download_integration.py

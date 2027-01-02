@@ -127,6 +127,20 @@ Note that non-unique keys gets pruned in json5 and if you are for example doing 
 
 Time is sparse and currently will mainly be maintained and only critical issues will be fixed. Some planned things can be seen below. Having user submitted instructions would be particurly helpful in helping people use it.
 
+### Publish a release
+
+1. Choose the next `X.Y.Z` version. Increment the patch for fixes, the minor for backward-compatible features, or the major for breaking changes. Reset the lower components when incrementing the minor or major version. The runtime and latest changelog heading already agree on `0.4.0`. Choose a newer version to release the changes under `Unreleased`.
+2. Set `__version__` in [quick_fetch/__init__.py](quick_fetch/__init__.py) to the chosen version. Move the `Unreleased` entries into a new `## X.Y.Z` section just below the empty `## Unreleased` heading in [CHANGELOG.md](CHANGELOG.md).
+3. Merge those changes into `main`. Fetch `origin` and replace `MERGED_COMMIT_SHA` with the SHA of the merged release commit on `origin/main`. Substitute the chosen version for `X.Y.Z` and push the tag.
+
+   ```bash
+   git fetch origin main
+   git tag -a vX.Y.Z MERGED_COMMIT_SHA -m "Release vX.Y.Z"
+   git push origin refs/tags/vX.Y.Z
+   ```
+
+4. Check the Release workflow in GitHub Actions. It verifies the commit and versions, runs the Windows smoke test on the tagged commit, and publishes the matching changelog section to GitHub Releases. A failed check blocks publication. Rerunning a successful workflow leaves the existing release in place.
+
 ### To Do
 
 * Create specific use scenarious for commonly used websites
