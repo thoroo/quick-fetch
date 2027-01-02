@@ -92,19 +92,17 @@ def get_downloaded_file():
     return Path(TEMP_DIR.name, os.listdir(TEMP_DIR.name)[0])
 
 
-def unzip_downloaded(file):
-    from __main__ import OUTPUT_TARGET
-
-    source_dir = file.with_name(file.stem)
-    dest_dir = Path(OUTPUT_TARGET, file.stem)
-
-    with ZipFile(file, 'r') as zObject:
-        zObject.extractall(source_dir)
-
-    shutil.copytree(source_dir, dest_dir)
-
-    shutil.rmtree(source_dir)
-    file.unlink()
+def unzip_downloaded(archive, output_directory):
+    destination = Path(output_directory) / archive.stem
+    with ZipFile(archive) as zip_file:
+        # Claim the destination before extracting so overlapping actions
+        # cannot write into the same directory.
+        destination.mkdir()
+        try:
+            zip_file.extractall(destination)
+        except BaseException:
+            shutil.rmtree(destination)
+            raise
 
 
 def move_downloaded():

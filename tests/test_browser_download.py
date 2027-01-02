@@ -126,20 +126,53 @@ class BrowserDownloadTests(unittest.TestCase):
             "Browser.setDownloadBehavior", {"behavior": "default"}
         )
 
+    def save_zip(self):
+        archive_path = self.action_directory / "archive.zip"
+        with ZipFile(archive_path, "w") as archive:
+            archive.writestr("nested/payload.txt", "download")
+            archive.writestr("other.txt", "intact")
+        return archive_path
+
     def test_unzip_receives_the_tracked_archive(self):
         old = Path(self.staging.name, "old.zip")
         old.write_bytes(b"unrelated")
 
-        def save_zip():
-            with ZipFile(self.action_directory / "archive.zip", "w") as archive:
-                archive.writestr("payload.txt", "download")
-
-        self.element.click.side_effect = save_zip
+        self.element.click.side_effect = self.save_zip
         downloads.download({"method": "unzip", "xpath": "//button"})
 
-        extracted = Path(self.output.name, "archive", "payload.txt")
+        extracted = Path(self.output.name, "archive", "nested", "payload.txt")
         self.assertEqual(extracted.read_text(), "download")
         self.assertEqual(old.read_bytes(), b"unrelated")
+        self.assertFalse(self.action_directory.exists())
+
+    def test_unzip_discards_partial_output_for_corrupt_archive(self):
+        def save_corrupt_zip():
+            path = self.save_zip()
+            path.write_bytes(path.read_bytes().replace(b"intact", b"broken"))
+
+        self.element.click.side_effect = save_corrupt_zip
+        with self.assertLogs("rich", level="INFO") as log:
+            downloads.download({"method": "unzip", "xpath": "//button"})
+
+        self.assertIn("Bad CRC-32", log.output[0])
+        self.assertEqual(len(log.output), 1)
+        self.assertEqual(list(Path(self.output.name).iterdir()), [])
+        self.assertFalse(self.action_directory.exists())
+
+    def test_unzip_preserves_existing_destination(self):
+        destination = Path(self.output.name, "archive")
+        destination.mkdir()
+        existing = destination / "other.txt"
+        existing.write_text("keep me")
+        self.element.click.side_effect = self.save_zip
+
+        with self.assertLogs("rich", level="ERROR") as log:
+            downloads.download({"method": "unzip", "xpath": "//button"})
+
+        self.assertIn("Could not extract downloaded ZIP archive.zip", log.output[0])
+        self.assertEqual(existing.read_text(), "keep me")
+        self.assertEqual(list(destination.iterdir()), [existing])
+        self.assertFalse(self.action_directory.exists())
 
 
 if __name__ == "__main__":

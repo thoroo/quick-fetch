@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed browser ZIP extraction so it uses the configured download folder, preserves existing destinations, and cleans up after failed extraction.
 - Fixed manual pagination and shortcuts. Pagination uses the selected profile's button images and checks the destination hostname. Manual sessions register only applicable shortcuts, report conflicts, and support ordered action blocks through `macro`.
 - Added startup profile validation and read-only `--check-config` and `--dry-run` commands. Normal startup creates missing output destinations and reports failures with a nonzero exit code. The Windows launcher works from other directories.
 - Made automatic batches resumable. The input queue is updated atomically after each saved or already-present image, and the batch summary reports outcomes and failure reasons.

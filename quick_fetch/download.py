@@ -282,7 +282,19 @@ def download(download_type):
             archive = _download_from_click(element)
             if archive is None:
                 return
-            unzip_downloaded(archive)
+            try:
+                unzip_downloaded(archive, OUTPUT_TARGET)
+            except Exception as exc:
+                logger.error(f"Could not extract downloaded ZIP {archive.name}: {exc}")
+                if USE_SOUND:
+                    chime.error()
+                return
+            finally:
+                # The browser download created this directory for this action.
+                try:
+                    shutil.rmtree(archive.parent)
+                except OSError as exc:
+                    logger.warning(f"Could not clean up browser download {archive.name}: {exc}")
 
         else:
             logger.error(f"Unsupported method: {method}")
