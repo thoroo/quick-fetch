@@ -16,7 +16,7 @@ from quick_fetch.instructions import find_automatic_action
 
 def _copy_instruction(entry):
     while True:
-        filename = input("Custom recipe filename (Enter to cancel): ").strip()
+        filename = input("Custom instruction filename (Enter to cancel): ").strip()
         if not filename:
             return
         try:
@@ -64,7 +64,7 @@ def _manage_instructions(menu, settings, entries):
     while True:
         entry = _select_catalog_entry(
             menu, entries, "QuickFetch / Manage instructions", manage=True, selected_key=selected_key,
-            detail=detail if entries else "The catalog is empty. Add a JSON5 recipe under catalog/.",
+            detail=detail if entries else "The catalog is empty. Add a JSON5 instruction under catalog/.",
         )
         if entry is None:
             return
@@ -185,7 +185,7 @@ def main(argv=None):
         entries = load_catalog(CONFIG)
         if args.check_config:
             if not entries:
-                raise ValueError("No profiles configured. Add a JSON5 recipe under catalog/.")
+                raise ValueError("No profiles configured. Add a JSON5 instruction under catalog/.")
             for entry in entries:
                 _validate_profile_paths(entry.mode, entry.display_name, entry.profile)
             print(f"Configuration valid. Checked {len(entries)} profile(s).")

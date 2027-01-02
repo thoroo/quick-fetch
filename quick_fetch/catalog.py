@@ -50,15 +50,15 @@ def load_catalog(settings):
                     if not isinstance(group, str) or not group.strip():
                         raise ValueError("group must be a non-empty string")
                     group = group.strip()
-                for mode, name, recipe in instruction_sections(data):
+                for mode, name, instruction in instruction_sections(data):
                     key = _setting_key(source, mode, name)
                     enabled = settings.getboolean(const.SECTION_ENABLED, key, fallback=True)
                     override = settings.get(const.SECTION_OUTPUTS, key, fallback=None) if bundled else None
-                    profile = validate_profile(mode, name, recipe, output_override=override)
-                    label = recipe.get("label", name)
+                    profile = validate_profile(mode, name, instruction, output_override=override)
+                    label = instruction.get("label", name)
                     if not isinstance(label, str) or not label.strip():
                         raise ValueError(f"{mode}/{name}: label must be a non-empty string")
-                    entries.append(CatalogEntry(source, mode, name, label, group, bundled, enabled, recipe,
+                    entries.append(CatalogEntry(source, mode, name, label, group, bundled, enabled, instruction,
                                                 profile, override))
             except (OSError, ValueError) as exc:
                 raise ValueError(f"{source}: {exc}") from exc
@@ -74,11 +74,11 @@ def copy_to_custom(entry, filename):
         raise ValueError("Enter a valid filename without a directory path.")
 
     target = const.CATALOG_DIR / f"{filename}.json5"
-    recipe = dict(entry.data)
+    instruction = dict(entry.data)
     if entry.output_override is not None:
-        recipe["output"] = entry.output_override
+        instruction["output"] = entry.output_override
     data = {"group": entry.group} if entry.group else {}
-    data[entry.mode] = {entry.name: recipe}
+    data[entry.mode] = {entry.name: instruction}
     contents = json5.dumps(data, indent=4) + "\n"
     file = target.open("x", encoding="utf-8")
     try:

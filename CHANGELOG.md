@@ -2,10 +2,10 @@
 
 ## Unreleased
 
-- Added keyboard navigation and immediate numeric selection to the startup menus. Group names appear alongside recipe labels, and bundled destinations can be customized by copying recipes. Normal logs show a batch count, with individual URLs in debug output.
+- Added keyboard navigation and immediate numeric selection to the startup menus. Group names appear alongside instruction labels, and bundled destinations can be customized by copying instructions. Normal logs show a batch count, with individual URLs in debug output.
 - Fixed shutdown so Esc skips pending manual actions and QuickFetch stops ChromeDriver while leaving attached Chrome open.
-- Updated the bundled Civitai recipe to target original images directly.
-- Added a recipe catalog with bundled and custom instructions, per-instruction destinations, and persistent selections. QuickFetch generates the root `config.ini` from built-in defaults when needed.
+- Updated the bundled Civitai instruction to target original images directly.
+- Added a catalog for bundled and custom instructions, per-instruction destinations, and persistent selections. QuickFetch generates the root `config.ini` from built-in defaults when needed.
 - Added tag-triggered GitHub Releases with version checks, Windows smoke tests, and notes from this changelog.
 - Fixed browser ZIP extraction so it uses the configured download folder, preserves existing destinations, and cleans up after failed extraction.
 - Fixed manual pagination and shortcuts. Pagination uses the selected profile's button images and checks the destination hostname. Manual sessions register only applicable shortcuts, report conflicts, and support ordered action blocks through `macro`.

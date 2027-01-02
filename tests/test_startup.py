@@ -111,7 +111,7 @@ class StartupTests(unittest.TestCase):
                 self.assertEqual(cli.main(["--dry-run", "--mode", "automatic", "--profile", name]), 0)
             self.assertIn("Profile: automatic/batch", output.getvalue())
 
-    def test_manage_disables_bundled_recipe_across_restarts(self):
+    def test_manage_disables_bundled_instruction_across_restarts(self):
         self.install_defaults()
         with patch("builtins.input", side_effect=["2", "3", "1", "4", "3"]):
             with redirect_stdout(StringIO()) as output, patch.object(cli, "_run_profile") as run:
@@ -151,7 +151,7 @@ class StartupTests(unittest.TestCase):
                 self.assertIn("1. Civitai (default) [Manual, enabled]\n", output.getvalue())
                 self.assertIn("4. Example / demo [Manual, enabled]\n", output.getvalue())
 
-    def test_manage_copies_current_destination_and_preserves_bundled_recipe(self):
+    def test_manage_copies_current_destination_and_preserves_bundled_instruction(self):
         self.install_defaults()
         bundled = self.catalog / "default/civitai.json5"
         original = bundled.read_bytes()
@@ -171,10 +171,10 @@ class StartupTests(unittest.TestCase):
         self.assertIn("filename is already in use", output.getvalue())
 
         custom = self.catalog / "civitai.json5"
-        recipe = json5.loads(custom.read_text(encoding="utf-8"))
-        self.assertEqual(recipe["manual"]["civitai"]["output"], "%USERPROFILE%/bundled")
-        recipe["manual"]["civitai"]["output"] = "custom-destination"
-        custom.write_text(json5.dumps(recipe), encoding="utf-8")
+        instruction = json5.loads(custom.read_text(encoding="utf-8"))
+        self.assertEqual(instruction["manual"]["civitai"]["output"], "%USERPROFILE%/bundled")
+        instruction["manual"]["civitai"]["output"] = "custom-destination"
+        custom.write_text(json5.dumps(instruction), encoding="utf-8")
         self.assertEqual(bundled.read_bytes(), original)
         self.assertEqual(self.instructions.read_bytes(), existing)
 
