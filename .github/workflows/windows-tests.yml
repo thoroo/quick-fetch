@@ -1,8 +1,10 @@
-name: CI
+name: Windows tests
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'verify/**'
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
@@ -56,3 +58,7 @@ jobs:
           '@ | .venv/Scripts/python -
       - name: Run offline browser download tests
         run: .venv/Scripts/python -m unittest discover -s tests
+      - name: Verify downloads with headless Chrome
+        run: |
+          $env:PATH = "$env:CHROMEWEBDRIVER;$env:PATH"
+          .venv/Scripts/python -m unittest discover -s tests -p chrome_download_integration.py
