@@ -42,12 +42,23 @@ cd quick-fetch
 - Currently **only** runs using Chrome driver
 
 ## Usage
-On Windows, run `run.bat` from the repository root. You can also run `python -m quick_fetch` after installing the dependencies and preparing Chrome. If the settings files are missing, QuickFetch copies the templates from `settings/`.
+On Windows, run `run.bat` from any working directory. You can also run `python -m quick_fetch` after installing the dependencies and preparing Chrome. QuickFetch reads `settings/` from the project directory and resolves relative profile paths from the project root. On a normal run, missing settings files are copied from the templates.
 
 Choose a mode and then an instruction.
 
-- **Manual** uses hotkeys to run direct or indirect actions. Hover over the image or link before pressing the configured hotkey. Set `output` to an existing directory for downloads or an existing file for the `append` action. Press Esc to exit.
-- **Automatic** reads a UTF-8 file with one page URL per line. Set `input_file`, the download directory in `output`, and `save_from_url` with an XPath and optional attribute (defaults to `src`). QuickFetch removes each URL from the input file after saving its image or finding an existing file through the configured duplicate checks. Run the same instruction again to resume with failed and unprocessed URLs. The batch summary reports saved images, existing images, and failures by reason.
+- **Manual** uses hotkeys to run direct or indirect actions. Hover over the image or link before pressing the configured hotkey. Set `output` to a directory for downloads or a file for the `append` action. QuickFetch creates missing destinations based on the action, regardless of filename extension. A browser file download specified as an XPath can also use an existing file as its destination. Press Esc to exit.
+- **Automatic** reads a UTF-8 file with one page URL per line. Set `input_file`, the download directory in `output`, and `save_from_url` with an XPath and optional attribute (defaults to `src`). QuickFetch creates the output directory when needed and removes each URL from the input file after saving its image or finding an existing file through the configured duplicate checks. Run the same instruction again to resume with failed and unprocessed URLs. The batch summary reports saved images, existing images, and failures by reason.
+
+### Validate or preview before starting
+
+```bat
+run.bat --check-config
+run.bat --dry-run --mode manual --profile unsplash
+```
+
+These options also work with `python -m quick_fetch`. `--check-config` validates the settings and checks the paths of every profile. `--dry-run` shows the selected profile's actions, paths, and whether its output needs to be created. Omit the selection arguments to choose the profile interactively. Both commands use the templates if settings files are missing, without creating settings files or output, launching Chrome, or registering hotkeys.
+
+Normal startup validates profile actions and checks the selected profile's paths before launching Chrome. Invalid settings and execution errors return a nonzero exit code. Automatic batches also return a nonzero code if any entries are left for retry.
 
 If you want to use page navigator buttons, create a copy of the button image(s), by taking a screenshot and then cropping the image, that are present on screen in the Chrome window, they can be setup anywhere as config reads which paths where they are located. However, a folder named './resources/' is created for the purpose of storing them.
 
@@ -88,7 +99,7 @@ An automatic instruction looks like this.
 ```
 
 Manual instructions support these keys.
-- `output - Path`: Sets the output directory for the file
+- `output - Path`: Sets the destination for downloads or the URL list for `append`
 - `page_next - Path`: Sets the button image for the button to take one to the next page
 - `page_prev - Path`: Sets the button image for the button to take one to the previous page
 - `click - XPath`: Clicks on a given XPath element
@@ -96,9 +107,8 @@ Manual instructions support these keys.
 - `url_from_mouse - image or link`: Grabs the URL from the mouse pointer, either image or link URL
 - `url_from_window - None`: Grabs the URL from the page navigator
 - `move_to_url - None`: Navigates to the given URL in Chrome
-- `get_metadata`: A sub dict with elements to extract text from.
 - `download - XPath or subset`:
-    - `method - image or file`: Sets the type of download (image, file)
+    - `method - image or unzip`: Downloads an image or extracts a browser-downloaded ZIP. For other browser file downloads, use an XPath string directly.
     - `xpath - XPath`: Sets the XPath element to download
     - `attr - string`: Sets the attribute to download (e.g. `src` for an image)
     - `rename_file`:

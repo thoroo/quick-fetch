@@ -1,5 +1,7 @@
+import os
 import time
 from pathlib import Path
+from urllib.request import urlopen
 
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
@@ -37,6 +39,31 @@ def set_download_directory(driver, directory):
     })
 
 
+def start_debug_chrome():
+    """Start the Windows launcher's Chrome session after startup validation."""
+    def is_ready():
+        try:
+            with urlopen("http://127.0.0.1:9222/json", timeout=0.25):
+                return True
+        except OSError:
+            return False
+
+    if is_ready():
+        return
+    profile = Path(os.environ["TEMP"]) / "QuickFetchChrome"
+    try:
+        os.startfile(
+            "chrome.exe", arguments=f'--remote-debugging-port=9222 --user-data-dir="{profile}"'
+        )
+    except OSError as exc:
+        logger.debug(f"Could not open Chrome through the Windows launcher: {exc}")
+        return
+
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline and not is_ready():
+        time.sleep(0.1)
+
+
 def create_driver(dir: str, headless: bool):
     """Attach to existing Chrome or launch a managed instance."""
     attach_options = Options()
@@ -48,6 +75,7 @@ def create_driver(dir: str, headless: bool):
     except Exception as exc:
         logger.debug(f"Attach failed: {exc}")
     else:
+        driver._quickfetch_attached = True
         logger.debug("Attached to existing Chrome session!")
         return driver
 

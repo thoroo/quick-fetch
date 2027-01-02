@@ -1,54 +1,198 @@
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from shutil import copyfile
 
-import string
-from shutil import copy
-from quick_fetch import constants as const
-from quick_fetch.exit_handler import clean_exit
 import json5
-from quick_fetch import logger
 
-def load_instructions():
-    if not const.INSTRUCTIONS_FILE.exists():
-        logger.debug(
-            f'"{const.INSTRUCTIONS_FILE.name}" does not exist. Attempting to copy example file...'
-        )
+from quick_fetch import constants as const
 
-        example_file = const.INSTRUCTIONS_FILE.parent / (
-            const.INSTRUCTIONS_FILE.name + ".example"
-        )
 
-        if example_file.exists():
-            copy(example_file, const.INSTRUCTIONS_FILE)
-            logger.debug("Successfully copied example instructions file.")
+@dataclass
+class Profile:
+    actions: dict
+    output: Path
+    output_kind: str
+    input_file: Path | None = None
+    check_against_dir: Path | None = None
+
+    def validate_paths(self):
+        if self.input_file:
+            if not self.input_file.is_file():
+                raise ValueError(f"input_file must point to an existing file: {self.input_file}")
+            try:
+                with self.input_file.open(encoding="utf-8"):
+                    pass
+            except OSError as exc:
+                raise ValueError(f"cannot read input_file {self.input_file}: {exc}") from exc
+
+        if self.output_kind == "file or directory":
+            self.output_kind = "file" if self.output.is_file() else "directory"
+        if self.output.exists():
+            if not (self.output.is_file() if self.output_kind == "file" else self.output.is_dir()):
+                raise ValueError(f"output must be a {self.output_kind}: {self.output}")
         else:
-            logger.error(f'"{example_file.name}" does not exist.')
-            clean_exit()
+            for parent in self.output.parents:
+                if parent.exists():
+                    if not parent.is_dir():
+                        raise ValueError(f"output parent must be a directory: {parent}")
+                    break
+        if self.check_against_dir and self.check_against_dir.exists() and not self.check_against_dir.is_dir():
+            raise ValueError(f"check_against_dir must be a directory: {self.check_against_dir}")
 
-    # --- Load JSON5 safely ---
+    def prepare_output(self):
+        if self.output_kind == "file":
+            self.output.parent.mkdir(parents=True, exist_ok=True)
+            with self.output.open("a", encoding="utf-8"):
+                pass
+        else:
+            self.output.mkdir(parents=True, exist_ok=True)
+
+
+def load_instructions(*, create=True):
+    path = const.INSTRUCTIONS_FILE
+    if not path.exists():
+        example = path.with_suffix(path.suffix + ".example")
+        if not example.is_file():
+            raise FileNotFoundError(f"Missing instructions file {path} and template {example}")
+        if create:
+            copyfile(example, path)
+        else:
+            path = example
+
     try:
-        with open(const.INSTRUCTIONS_FILE, "r", encoding="utf-8") as file:
-            data = json5.load(file)
+        with path.open(encoding="utf-8") as file:
+            return json5.load(file)
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from exc
 
-    except ValueError as e:
-        logger.error("Invalid instructions file syntax.")
-        logger.error(str(e))
-        clean_exit()  # ← exits program, never returns
 
-    return data
+def _text(value, label):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f'{label} must be a non-empty string')
+    return value
+
+
+def _path(value, label):
+    value = _text(value, label)
+    if "%USERPROFILE%" in value:
+        value = value.replace("%USERPROFILE%", os.environ.get("USERPROFILE") or str(Path.home()))
+    path = Path(os.path.expandvars(value)).expanduser()
+    return (const.SETTINGS_DIR.parent / path).absolute()
+
+
+def _download_kind(value):
+    if isinstance(value, str):
+        if value == "image":
+            return "directory"
+        if value.startswith("/"):
+            return "file or directory"
+        raise ValueError('download must be "image", an XPath, or an object')
+    if not isinstance(value, dict):
+        raise ValueError('download must be "image", an XPath, or an object')
+
+    if value.get("method") not in ("image", "unzip"):
+        raise ValueError('download method must be "image" or "unzip"; use an XPath string for file downloads')
+    _text(value.get("xpath"), "xpath")
+    if value["method"] == "image":
+        _text(value.get("attr", "src"), "attr")
+        if "transform" in value:
+            transform = value["transform"]
+            if not isinstance(transform, dict):
+                raise ValueError("transform must be an object")
+            rules = transform.get("replace", [])
+            if not isinstance(rules, list) or any(
+                not isinstance(rule, list) or len(rule) != 2
+                or not all(isinstance(item, str) for item in rule)
+                for rule in rules
+            ):
+                raise ValueError("transform.replace must contain pairs of strings")
+    if value.get("rename_file") and not isinstance(value["rename_file"], dict):
+        raise ValueError("rename_file must be an object")
+    return "directory"
+
+
+def _manual_output_kind(config):
+    groups = {name: config[name] for name in ("direct", "indirect") if name in config}
+    if not groups:
+        raise ValueError('define a "direct" or "indirect" action group')
+
+    output_kinds = set()
+    for group, actions in groups.items():
+        if not isinstance(actions, dict) or not actions:
+            raise ValueError(f"{group} must be a non-empty action object")
+        for key, value in actions.items():
+            try:
+                if key.startswith(("click", "gatekeeper")):
+                    _text(value, "XPath")
+                elif key.startswith("url_from_mouse"):
+                    if value not in ("image", "link"):
+                        raise ValueError('expected "image" or "link"')
+                elif key.startswith("download"):
+                    output_kinds.add(_download_kind(value))
+                elif key.startswith("append"):
+                    output_kinds.add("file")
+                elif key.startswith("macro"):
+                    raise ValueError("use an automatic profile to process a URL list")
+                elif not key.startswith(("url_from_window", "move_to_url", "close_tab")):
+                    raise ValueError("unknown manual action")
+            except ValueError as exc:
+                raise ValueError(f"{group}.{key}: {exc}") from exc
+
+    if "file" in output_kinds and output_kinds - {"file"}:
+        raise ValueError("append and download need separate profiles with separate output paths")
+    if "file" in output_kinds:
+        return "file"
+    if "directory" in output_kinds:
+        return "directory"
+    return "file or directory"
+
+
+def find_automatic_action(instructions):
+    return next(
+        (value for key, value in instructions.items() if key.startswith("save_from_url")), None
+    )
+
+
+def _profile(mode, config):
+    if not isinstance(config, dict):
+        raise ValueError("profile must be an object")
+
+    input_file = None
+    if mode == "manual":
+        output_kind = _manual_output_kind(config)
+    else:
+        output_kind = "directory"
+        input_file = _path(config.get("input_file"), "input_file")
+        action = find_automatic_action(config)
+        if not isinstance(action, dict):
+            raise ValueError("save_from_url must be an object with an XPath")
+        _text(action.get("xpath"), "save_from_url.xpath")
+        _text(action.get("attr", "src"), "save_from_url.attr")
+
+    output = _path(config.get("output"), "output")
+    check_dir = config.get("check_against_dir")
+    check_dir = _path(check_dir, "check_against_dir") if check_dir else None
+    return Profile(config, output, output_kind, input_file, check_dir)
+
 
 def validate_instructions(data):
+    """Validate profile structure and resolve path strings without creating any files."""
     if not isinstance(data, dict):
         raise ValueError("Top-level instructions must be an object")
+    if not data:
+        raise ValueError("No profiles configured. Add a profile under manual or automatic.")
 
+    profiles = {}
     for mode, sections in data.items():
         if mode not in const.MODES:
-            raise ValueError(f'Invalid mode "{mode}" (allowed: {const.MODES})')
-
-        if not isinstance(sections, dict):
-            raise ValueError(f'Mode "{mode}" must contain instruction sections')
-
+            raise ValueError(f'Invalid mode "{mode}" (allowed: {", ".join(const.MODES)})')
+        if not isinstance(sections, dict) or not sections:
+            raise ValueError(f'Mode "{mode}" must contain at least one profile')
+        profiles[mode] = {}
         for name, config in sections.items():
-            if not isinstance(config, dict):
-                raise ValueError(f'Section "{name}" must be an object')
-
-            if "output" not in config and mode == "manual":
-                raise ValueError(f'"{name}" missing required "output"')
+            try:
+                profiles[mode][name] = _profile(mode, config)
+            except (OSError, ValueError) as exc:
+                raise ValueError(f"{mode}/{name}: {exc}") from exc
+    return profiles

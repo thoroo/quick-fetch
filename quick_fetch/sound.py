@@ -5,7 +5,7 @@ import chime
 def setup_sound():
     from __main__ import CONFIG
 
-    sound_theme = CONFIG.read_general(const.KEY_SOUND).lower()
+    sound_theme = CONFIG.get(const.SECTION_GENERAL, const.KEY_SOUND).strip().lower()
 
     if sound_theme != 'none':
         try:

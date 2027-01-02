@@ -1,6 +1,6 @@
 from pathlib import Path
 
-SETTINGS_DIR = Path.cwd() / 'settings'
+SETTINGS_DIR = Path(__file__).resolve().parents[1] / 'settings'
 CONFIG_FILE = SETTINGS_DIR / 'config.ini'
 INSTRUCTIONS_FILE = SETTINGS_DIR / 'instructions.json5'
 

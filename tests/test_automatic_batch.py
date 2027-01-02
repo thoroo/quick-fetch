@@ -60,7 +60,7 @@ class AutomaticBatchTests(unittest.TestCase):
         self.get.side_effect = [self.get.return_value, requests.ConnectionError("offline")]
 
         with self.assertLogs("rich", level="INFO") as log:
-            macro.run_macro()
+            self.assertEqual(macro.run_macro(), 1)
 
         self.assertEqual(self.queue.read_text(encoding="utf-8").splitlines(), [urls[1], urls[3]])
         self.assertEqual((self.output / "saved.jpg").read_bytes(), b"complete image")
@@ -85,7 +85,7 @@ class AutomaticBatchTests(unittest.TestCase):
 
         with patch.object(macro.os, "replace", side_effect=PermissionError("queue busy")):
             with self.assertLogs("rich", level="ERROR") as log:
-                macro.run_macro()
+                self.assertEqual(macro.run_macro(), 1)
 
         self.assertIn("queue busy", log.output[0])
         self.assertEqual(self.queue.read_text(encoding="utf-8").splitlines(), urls)
@@ -95,7 +95,7 @@ class AutomaticBatchTests(unittest.TestCase):
         self.driver.find_elements.side_effect = [self.image("first"), self.image("second")]
         self.get.return_value.__enter__.return_value.raw = BytesIO(b"second image")
         with self.assertLogs("rich", level="INFO") as log:
-            macro.run_macro()
+            self.assertEqual(macro.run_macro(), 0)
 
         self.assertEqual(self.queue.read_text(encoding="utf-8"), "")
         self.assertIn("saved: 1, already present: 1, failed: 0", "\n".join(log.output))

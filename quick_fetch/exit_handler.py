@@ -1,42 +1,19 @@
 from quick_fetch import logger
-from os import _exit
 
 
-def clean_exit():
-    try:
-        from __main__ import DRIVER
-    except ImportError:
-        DRIVER = None
-
-    try:
-        from __main__ import TEMP_DIR
-    except ImportError:
-        TEMP_DIR = None
-
-    # --- Close driver ONLY if it owns the browser ---
-    if DRIVER:
+def clean_exit(driver, temp_dir):
+    """Release resources while letting the caller set the process exit status."""
+    if driver is not None:
         try:
-            caps = getattr(DRIVER, "capabilities", {})
-
-            # Attached sessions contain debuggerAddress
-            attached = (
-                "goog:chromeOptions" in caps
-                and "debuggerAddress" in caps["goog:chromeOptions"]
-            )
-
-            if attached:
-                logger.debug("Attached Chrome detected — not closing browser.")
+            if getattr(driver, "_quickfetch_attached", False):
+                logger.debug("Attached Chrome detected. Leaving the browser open.")
             else:
-                DRIVER.quit()
+                driver.quit()
+        except Exception as exc:
+            logger.warning(f"Could not close the Chrome driver: {exc}")
 
-        except Exception:
-            pass
-
-    if TEMP_DIR:
+    if temp_dir is not None:
         try:
-            TEMP_DIR.cleanup()
-        except Exception:
-            pass
-
-    logger.info("QuickFetch has cleaned up after itself")
-    _exit(0)
+            temp_dir.cleanup()
+        except OSError as exc:
+            logger.warning(f"Could not remove the temporary download directory: {exc}")

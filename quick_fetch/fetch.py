@@ -11,10 +11,10 @@ def go_fetch(mode):
     from __main__ import INSTRUCTIONS
     logger.info('Input registered!')
 
-    set = INSTRUCTIONS.get(mode)
-    logger.debug(f"Instructions are:\n{set}")
+    actions = INSTRUCTIONS.get(mode, {})
+    logger.debug(f"Instructions are:\n{actions}")
 
-    for key, value in set.items():
+    for key, value in actions.items():
         if key.startswith('click'):
             click_on_page(value)
         elif key.startswith('url_from_mouse'):

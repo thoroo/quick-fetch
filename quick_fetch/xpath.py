@@ -32,7 +32,7 @@ def build_name_from_xpath(DRIVER, XPATH_STRING1, XPATH_STRING2):
 
 # a crude check to see if the xpath is potentially valid
 def is_xpath(xpath):
-    if xpath.startswith('//'):
+    if xpath.startswith('/'):
         return True
     else:
         return False

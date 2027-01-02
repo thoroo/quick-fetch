@@ -11,6 +11,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 
 from quick_fetch import logger
 from quick_fetch.download import ImageDownloadOutcome, download_image_outcome
+from quick_fetch.instructions import find_automatic_action
 
 
 def _save_pending(queue, previous_text, pending):
@@ -71,22 +72,17 @@ def run_macro():
     urls = [line.strip() for line in queue_text.splitlines() if line.strip()]
 
     if not urls:
-        logger.error("No URLs found in input file.")
-        return
+        logger.info("No URLs left in the input file.")
+        return 0
 
-    action = next(
-        (value for key, value in INSTRUCTIONS.items() if key.startswith("save_from_url")),
-        None,
-    )
+    action = find_automatic_action(INSTRUCTIONS)
     if not action:
-        logger.error("No save_from_url instruction found.")
-        return
+        raise ValueError("No save_from_url instruction found.")
 
     xpath = action.get("xpath")
     attr = action.get("attr", "src")
     if not xpath:
-        logger.error("Missing xpath in save_from_url instruction.")
-        return
+        raise ValueError("Missing xpath in save_from_url instruction.")
 
     wait = WebDriverWait(DRIVER, 20)
     outcomes = Counter()
@@ -120,3 +116,5 @@ def run_macro():
         )
         for reason, count in failures.most_common():
             logger.info(f"  {reason}: {count}")
+
+    return int(pending_count > 0)

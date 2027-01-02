@@ -1,27 +1,32 @@
-import time
+from queue import Empty, Queue
+
+from quick_fetch import constants as const
 from quick_fetch import logger
-from quick_fetch.exit_handler import clean_exit
 from quick_fetch.macro import run_macro
 
+
 def run(mode):
-    """Main function to run the application"""
+    if mode == "automatic":
+        return run_macro()
+
+    import keyboard
+
+    from quick_fetch.hotkeys import register_hotkeys
+    from __main__ import CONFIG
+
+    shutdown = Queue()
+    hotkeys = CONFIG.get_section(const.SECTION_HOTKEY)
+    escape = keyboard.on_press_key("esc", lambda _event: shutdown.put(None))
     try:
-        if mode == "manual":
-            import keyboard
-
+        with register_hotkeys(hotkeys, lambda: shutdown.put(None), shutdown.put):
             logger.info("Awaiting input... Press ESC to exit.")
-
             while True:
-                event = keyboard.read_event()
-
-                if event.event_type == keyboard.KEY_DOWN:
-                    if event.name == "esc":
-                        clean_exit()
-        elif mode == "automatic":
-            run_macro()
-            logger.info("Done! Exiting..")
-            clean_exit()
-
-    except KeyboardInterrupt:
-        logger.info("Quitting due to keyboard interrupt..")
-        clean_exit()
+                try:
+                    error = shutdown.get(timeout=0.25)
+                except Empty:
+                    continue
+                if error is not None:
+                    raise error
+                return 0
+    finally:
+        keyboard.unhook(escape)

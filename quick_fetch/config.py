@@ -1,39 +1,45 @@
-from configparser import ConfigParser, Error as ConfigError
+import logging
 from ast import literal_eval
-from shutil import copy
+from configparser import ConfigParser, Error as ConfigError
+from shutil import copyfile
 
-from quick_fetch import logger
 from quick_fetch import constants as const
-from quick_fetch.exit_handler import clean_exit
+
 
 class QuickFetchConfig(ConfigParser):
     """Provides global access to loaded configuration options as a ConfigParser subclass."""
 
-    def __init__(self) -> None:
-        super(ConfigParser, self).__init__()
-
-        if not const.CONFIG_FILE.exists():
-            logger.debug(f"'{const.CONFIG_FILE.name}' does not exist. Attempting to copy example file...")
-            example_file = const.CONFIG_FILE.parent / (const.CONFIG_FILE.name + '.example')
-
-            if example_file.exists():
-                copy(example_file, const.CONFIG_FILE)
-                logger.debug("Successfully copied example config file.")
+    def __init__(self, *, create=True):
+        super().__init__()
+        self.optionxform = str  # enables case-sensitive keys
+        path = const.CONFIG_FILE
+        if not path.exists():
+            example = path.with_suffix(path.suffix + ".example")
+            if not example.is_file():
+                raise FileNotFoundError(f"Missing configuration file {path} and template {example}")
+            if create:
+                copyfile(example, path)
             else:
-                logger.error(f"'{example_file.name}' does not exist.")
-                clean_exit()
+                path = example
+        with path.open(encoding="utf-8") as file:
+            self.read_file(file)
 
-        self.optionxform = str # enables case-sensitive keys
-        self._read_config()
-        #self._validate_config()
-       
-    def _read_config(self):
-        """Attempt reading the config"""
-        try:
-            self.read(const.CONFIG_FILE)
-        except OSError as err:
-            raise Exception("Error reading configuration file.. ") from err
-        
+    def validate(self, *, manual):
+        section = const.SECTION_GENERAL
+        level = self.get(section, const.KEY_LOG_LEVEL, fallback="").strip().upper()
+        if not level or not isinstance(logging.getLevelName(level), int):
+            raise ValueError(f"[{section}] {const.KEY_LOG_LEVEL} must be a logging level")
+        if not self.get(section, const.KEY_SOUND, fallback="").strip():
+            raise ValueError(f"[{section}] {const.KEY_SOUND} must specify a sound theme or None")
+        self.read_download_timeout()
+        if manual:
+            section = const.SECTION_HOTKEY
+            for key in (const.KEY_EXIT, const.KEY_DOWNLOAD_DIRECT, const.KEY_DOWNLOAD_INDIRECT,
+                        const.KEY_NEXT_PAGE, const.KEY_PREVIOUS_PAGE):
+                if not self.get(section, key, fallback="").strip():
+                    raise ValueError(f"[{section}] {key} must specify a hotkey")
+        return level
+
     def read_general(self, key):
         """Get values for keys present in the General section of the config"""
         value = self.get(const.SECTION_GENERAL, key)

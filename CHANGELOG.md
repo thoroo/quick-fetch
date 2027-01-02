@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added startup profile validation and read-only `--check-config` and `--dry-run` commands. Normal startup creates missing output destinations and reports failures with a nonzero exit code. The Windows launcher works from other directories.
 - Made automatic batches resumable. The input queue is updated atomically after each saved or already-present image, and the batch summary reports outcomes and failure reasons.
 - Raised the minimum Python version to 3.10.
 - Fixed interrupted image downloads so partial files are removed and retries can succeed without overwriting existing files.
