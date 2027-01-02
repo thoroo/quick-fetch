@@ -44,6 +44,8 @@ def _preview(mode, name, profile):
     if profile.check_against_dir:
         print(f"Check for existing downloads in: {profile.check_against_dir}")
     if mode == "manual":
+        for key, image in profile.pagination.items():
+            print(f"{key}: {image}")
         for group in ("direct", "indirect"):
             if group in profile.actions:
                 print(f"{group.capitalize()} actions:")
@@ -83,7 +85,7 @@ def _run_profile(mode, profile, log_level):
         if os.name == "nt" and os.environ.get("QUICK_FETCH_WINDOWS_LAUNCHER") == "1":
             start_debug_chrome()
         DRIVER = create_driver(TEMP_DIR.name, headless=log_level == "DEBUG")
-        return run(mode)
+        return run(mode, profile, CONFIG)
     finally:
         clean_exit(DRIVER, TEMP_DIR)
 
@@ -107,7 +109,7 @@ def main(argv=None):
         preview = args.check_config or args.dry_run
         CONFIG = QuickFetchConfig(create=not preview)
         profiles = validate_instructions(load_instructions(create=not preview))
-        log_level = CONFIG.validate(manual="manual" in profiles)
+        log_level = CONFIG.validate()
         if args.check_config:
             for mode, sections in profiles.items():
                 for name, profile in sections.items():

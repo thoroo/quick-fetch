@@ -1,5 +1,5 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from shutil import copyfile
 
@@ -15,8 +15,13 @@ class Profile:
     output_kind: str
     input_file: Path | None = None
     check_against_dir: Path | None = None
+    pagination: dict[str, Path] = field(default_factory=dict)
 
     def validate_paths(self):
+        for key, image in self.pagination.items():
+            if not image.is_file():
+                raise ValueError(f"{key} must point to an existing image file: {image}")
+
         if self.input_file:
             if not self.input_file.is_file():
                 raise ValueError(f"input_file must point to an existing file: {self.input_file}")
@@ -112,33 +117,35 @@ def _download_kind(value):
     return "directory"
 
 
+def _validate_manual_actions(actions, group, output_kinds):
+    if not isinstance(actions, dict) or not actions:
+        raise ValueError(f"{group} must be a non-empty action object")
+    for key, value in actions.items():
+        label = f"{group}.{key}"
+        if key.startswith("macro"):
+            _validate_manual_actions(value, label, output_kinds)
+            continue
+        try:
+            if key.startswith(("click", "gatekeeper")):
+                _text(value, "XPath")
+            elif key.startswith("url_from_mouse"):
+                if value not in ("image", "link"):
+                    raise ValueError('expected "image" or "link"')
+            elif key.startswith("download"):
+                output_kinds.add(_download_kind(value))
+            elif key.startswith("append"):
+                output_kinds.add("file")
+            elif not key.startswith(("url_from_window", "move_to_url", "close_tab")):
+                raise ValueError("unknown manual action")
+        except ValueError as exc:
+            raise ValueError(f"{label}: {exc}") from exc
+
+
 def _manual_output_kind(config):
     groups = {name: config[name] for name in ("direct", "indirect") if name in config}
-    if not groups:
-        raise ValueError('define a "direct" or "indirect" action group')
-
     output_kinds = set()
     for group, actions in groups.items():
-        if not isinstance(actions, dict) or not actions:
-            raise ValueError(f"{group} must be a non-empty action object")
-        for key, value in actions.items():
-            try:
-                if key.startswith(("click", "gatekeeper")):
-                    _text(value, "XPath")
-                elif key.startswith("url_from_mouse"):
-                    if value not in ("image", "link"):
-                        raise ValueError('expected "image" or "link"')
-                elif key.startswith("download"):
-                    output_kinds.add(_download_kind(value))
-                elif key.startswith("append"):
-                    output_kinds.add("file")
-                elif key.startswith("macro"):
-                    raise ValueError("use an automatic profile to process a URL list")
-                elif not key.startswith(("url_from_window", "move_to_url", "close_tab")):
-                    raise ValueError("unknown manual action")
-            except ValueError as exc:
-                raise ValueError(f"{group}.{key}: {exc}") from exc
-
+        _validate_manual_actions(actions, group, output_kinds)
     if "file" in output_kinds and output_kinds - {"file"}:
         raise ValueError("append and download need separate profiles with separate output paths")
     if "file" in output_kinds:
@@ -159,7 +166,11 @@ def _profile(mode, config):
         raise ValueError("profile must be an object")
 
     input_file = None
+    pagination = {}
     if mode == "manual":
+        pagination = {key: _path(config[key], key) for key in ("page_next", "page_prev") if key in config}
+        if not pagination and not any(group in config for group in ("direct", "indirect")):
+            raise ValueError('define a "direct" or "indirect" action group or a pagination image')
         output_kind = _manual_output_kind(config)
     else:
         output_kind = "directory"
@@ -173,7 +184,7 @@ def _profile(mode, config):
     output = _path(config.get("output"), "output")
     check_dir = config.get("check_against_dir")
     check_dir = _path(check_dir, "check_against_dir") if check_dir else None
-    return Profile(config, output, output_kind, input_file, check_dir)
+    return Profile(config, output, output_kind, input_file, check_dir, pagination)
 
 
 def validate_instructions(data):

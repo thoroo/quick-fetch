@@ -24,7 +24,7 @@ class QuickFetchConfig(ConfigParser):
         with path.open(encoding="utf-8") as file:
             self.read_file(file)
 
-    def validate(self, *, manual):
+    def validate(self):
         section = const.SECTION_GENERAL
         level = self.get(section, const.KEY_LOG_LEVEL, fallback="").strip().upper()
         if not level or not isinstance(logging.getLevelName(level), int):
@@ -32,12 +32,6 @@ class QuickFetchConfig(ConfigParser):
         if not self.get(section, const.KEY_SOUND, fallback="").strip():
             raise ValueError(f"[{section}] {const.KEY_SOUND} must specify a sound theme or None")
         self.read_download_timeout()
-        if manual:
-            section = const.SECTION_HOTKEY
-            for key in (const.KEY_EXIT, const.KEY_DOWNLOAD_DIRECT, const.KEY_DOWNLOAD_INDIRECT,
-                        const.KEY_NEXT_PAGE, const.KEY_PREVIOUS_PAGE):
-                if not self.get(section, key, fallback="").strip():
-                    raise ValueError(f"[{section}] {key} must specify a hotkey")
         return level
 
     def read_general(self, key):
@@ -69,4 +63,4 @@ class QuickFetchConfig(ConfigParser):
     
     def get_section(self, section):
         """Get all items present in a section of the config"""
-        return dict(self.items(section))
+        return dict(self.items(section)) if self.has_section(section) else {}

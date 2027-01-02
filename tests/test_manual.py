@@ -1,0 +1,177 @@
+import __main__
+import os
+import unittest
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, call, patch
+
+from quick_fetch import __main__ as cli
+from quick_fetch import constants, fetch, hotkeys, page_navigator
+from quick_fetch.instructions import validate_instructions
+
+
+def manual_profile(**config):
+    return validate_instructions({"manual": {"demo": {"output": "out", **config}}})["manual"]["demo"]
+
+
+class ManualTests(unittest.TestCase):
+    def test_pagination_images_resolve_from_project_and_must_exist(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(constants, "SETTINGS_DIR", root / "settings"):
+                profile = manual_profile(page_next="next.png", page_prev="previous.png")
+            self.assertEqual(profile.pagination, {
+                "page_next": root / "next.png",
+                "page_prev": root / "previous.png",
+            })
+            with self.assertRaisesRegex(ValueError, "page_next.*existing image"):
+                profile.validate_paths()
+            for image in profile.pagination.values():
+                image.touch()
+            profile.validate_paths()
+
+    def test_pagination_compares_hostnames_and_uses_a_fresh_clipboard(self):
+        for url, click in (
+            ("https://EXAMPLE.test/results/2?sort=new", True),
+            ("https://other.test/results/2", False),
+            (None, False),
+        ):
+            with self.subTest(url=url), ExitStack() as stack:
+                gui = stack.enter_context(patch.object(page_navigator, "pyautogui"))
+                clipboard = stack.enter_context(patch.object(page_navigator, "pyperclip"))
+                stack.enter_context(patch.object(page_navigator, "get_url_from_window",
+                                                 return_value="https://example.test/results/1"))
+                get_link = stack.enter_context(patch.object(page_navigator, "get_url_from_mouse",
+                                                            return_value=url))
+                stack.enter_context(patch.object(__main__, "USE_SOUND", False, create=True))
+                button = gui.locateCenterOnScreen.return_value
+
+                page_navigator.click_navigator(Path("next.png"))
+
+                gui.locateCenterOnScreen.assert_called_once_with("next.png")
+                gui.moveTo.assert_called_once_with(button)
+                get_link.assert_called_once_with("link")
+                self.assertEqual(clipboard.copy.call_args_list, [call(""), call("")])
+                if click:
+                    gui.click.assert_called_once_with(button)
+                else:
+                    gui.click.assert_not_called()
+
+    def test_macro_dispatches_in_order_and_aborts_outer_group_on_navigation_failure(self):
+        profile = manual_profile(direct={
+            "macro": {"click": "//button", "move_to_url": "", "download": "image"},
+            "close_tab": "",
+        })
+        action = Mock()
+        action.move.return_value = True
+        driver = Mock(_quickfetch_original_tab=None)
+        with patch.object(__main__, "DRIVER", driver, create=True), patch.multiple(
+            fetch, click_on_page=action.click, move_to_url=action.move,
+            download=action.download, close_tab=action.close,
+        ):
+            self.assertTrue(fetch.run_actions(profile.actions["direct"]))
+            self.assertEqual(action.mock_calls, [
+                call.click("//button"), call.move(), call.download("image"), call.close(),
+            ])
+            action.reset_mock()
+            action.move.return_value = False
+            with self.assertLogs("rich", level="ERROR"):
+                self.assertFalse(fetch.run_actions(profile.actions["direct"]))
+            self.assertEqual(action.mock_calls, [call.click("//button"), call.move()])
+
+    def test_macro_validation_checks_nested_actions_and_output_type(self):
+        profile = manual_profile(indirect={"macro": {"append": ""}})
+        self.assertEqual(profile.output_kind, "file")
+        with self.assertRaisesRegex(ValueError, r"direct\.macro\.click"):
+            manual_profile(direct={"macro": {"click": ""}})
+
+    def test_only_supported_shortcuts_dispatch_after_driver_initialization(self):
+        on_error_target = RuntimeError("callback failed")
+        with TemporaryDirectory() as directory, ExitStack() as stack:
+            profile = manual_profile(direct={"click": "//button"}, page_prev="previous.png")
+            profile.output = Path(directory) / "out"
+            driver = Mock(_quickfetch_attached=False)
+            stack.enter_context(patch.object(cli, "CONFIG", Mock(get_section=Mock(return_value={
+                constants.KEY_EXIT: "f4",
+                constants.KEY_DOWNLOAD_DIRECT: "home",
+                constants.KEY_DOWNLOAD_INDIRECT: "home",
+                constants.KEY_NEXT_PAGE: "left",
+                constants.KEY_PREVIOUS_PAGE: "left",
+            })), create=True))
+            stack.enter_context(patch("quick_fetch.driver.create_driver", return_value=driver))
+            stack.enter_context(patch("quick_fetch.sound.setup_sound", return_value=False))
+            stack.enter_context(patch.dict(os.environ, {"QUICK_FETCH_WINDOWS_LAUNCHER": "0"}))
+            stack.enter_context(patch.object(hotkeys, "parse_hotkey_combinations", side_effect={
+                "esc": (((1,),),), "f4": (((2,),),), "home": (((3,),),), "left": (((4,),),),
+            }.__getitem__))
+            escape = stack.enter_context(patch.object(hotkeys, "on_press_key"))
+            unhook = stack.enter_context(patch.object(hotkeys, "unhook"))
+            remove = stack.enter_context(patch.object(hotkeys, "remove_hotkey"))
+            dispatch = stack.enter_context(patch.object(hotkeys, "run_actions"))
+            navigate = stack.enter_context(patch.object(hotkeys, "click_navigator", side_effect=on_error_target))
+            registered = {}
+            dispatch.side_effect = lambda _actions: self.assertTrue(registered["home"]())
+
+            def add_shortcut(shortcut, callback, **options):
+                self.assertIs(cli.DRIVER, driver)
+                self.assertTrue(profile.output.is_dir())
+                self.assertEqual(options, {"suppress": True, "trigger_on_release": True})
+                registered[shortcut] = callback
+                if shortcut == "left":
+                    registered["home"]()
+                    callback()
+                    dispatch.assert_not_called()
+                    navigate.assert_not_called()
+                return shortcut
+
+            stack.enter_context(patch.object(hotkeys, "add_hotkey", side_effect=add_shortcut))
+            with self.assertRaisesRegex(RuntimeError, "callback failed"):
+                cli._run_profile("manual", profile, "INFO")
+
+            self.assertEqual(list(registered), ["f4", "home", "left"])
+            dispatch.assert_called_once_with(profile.actions["direct"])
+            navigate.assert_called_once_with(profile.pagination["page_prev"])
+            self.assertEqual(remove.call_args_list, [call("left"), call("home"), call("f4")])
+            unhook.assert_called_once_with(escape.return_value)
+            driver.quit.assert_called_once()
+
+    def test_conflicting_shortcuts_fail_before_registering_hooks(self):
+        profile = manual_profile(direct={"click": "//a"}, indirect={"click": "//b"})
+        aliases = {
+            "esc": (((1,),),), "escape": (((1,),),),
+            "ctrl+a": (((29, 30), (30, 157)),), "right ctrl+a": (((30, 157),),),
+        }
+        for bindings, conflict in (
+            ({constants.KEY_DOWNLOAD_DIRECT: "escape"}, "Esc"),
+            ({
+                constants.KEY_DOWNLOAD_DIRECT: "ctrl+a",
+                constants.KEY_DOWNLOAD_INDIRECT: "right ctrl+a",
+            }, constants.KEY_DOWNLOAD_DIRECT),
+        ):
+            with self.subTest(conflict=conflict), ExitStack() as stack:
+                stack.enter_context(patch.object(hotkeys, "parse_hotkey_combinations",
+                                                 side_effect=aliases.__getitem__))
+                add = stack.enter_context(patch.object(hotkeys, "add_hotkey"))
+                escape = stack.enter_context(patch.object(hotkeys, "on_press_key"))
+                with self.assertRaisesRegex(ValueError, f"conflicts with {conflict}"):
+                    with hotkeys.register_hotkeys(bindings, profile, Mock()):
+                        self.fail("Conflicting shortcuts were registered")
+                add.assert_not_called()
+                escape.assert_not_called()
+
+    def test_exit_bound_to_escape_uses_the_single_escape_hook(self):
+        profile = manual_profile(direct={"click": "//a"})
+        enqueue = Mock()
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(hotkeys, "parse_hotkey_combinations", return_value=(((1,),),)))
+            add = stack.enter_context(patch.object(hotkeys, "add_hotkey"))
+            escape = stack.enter_context(patch.object(hotkeys, "on_press_key"))
+            unhook = stack.enter_context(patch.object(hotkeys, "unhook"))
+            with hotkeys.register_hotkeys({constants.KEY_EXIT: "escape"}, profile, enqueue):
+                key, callback = escape.call_args.args
+                self.assertEqual(key, "esc")
+                callback(None)
+            add.assert_not_called()
+            enqueue.assert_called_once_with(None)
+            unhook.assert_called_once_with(escape.return_value)

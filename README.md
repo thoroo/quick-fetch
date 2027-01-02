@@ -81,6 +81,8 @@ You can configure custom hotkeys for the following actions:
 - **Next Page**: Key to move to the next page. Defaults to `Right`.
 - **Previous Page**: Key to move to the previous page. Defaults to `Left`.
 
+QuickFetch registers shortcuts for the selected profile's action groups and pagination images. Omit a shortcut or leave it blank to disable it. Esc always exits. Active shortcuts must be distinct and cannot begin with another active shortcut.
+
 ### Instructions
 In `settings/instructions.json5`, put each named instruction under `manual` or `automatic`. Move existing top-level instructions under `manual` when upgrading. Start with [the manual template](settings/instructions.json5.example) or a site example in [the catalog](catalog/).
 
@@ -100,13 +102,13 @@ An automatic instruction looks like this.
 
 Manual instructions support these keys.
 - `output - Path`: Sets the destination for downloads or the URL list for `append`
-- `page_next - Path`: Sets the button image for the button to take one to the next page
-- `page_prev - Path`: Sets the button image for the button to take one to the previous page
+- `page_next` and `page_prev` point to screenshots of the next and previous links. Relative paths start at the QuickFetch project directory. Crop each image around the link at the Chrome zoom and display scale you use. QuickFetch clicks only links whose hostname matches the current page.
 - `click - XPath`: Clicks on a given XPath element
 - `gatekeeper - XPath`: Works the same as click but only expects it once, for example a window pop up asking about cookies may block the screen (can happen in the headless driver).
 - `url_from_mouse - image or link`: Grabs the URL from the mouse pointer, either image or link URL
 - `url_from_window - None`: Grabs the URL from the page navigator
 - `move_to_url - None`: Navigates to the given URL in Chrome
+- `macro` runs an ordered object of manual actions within a `direct` or `indirect` group, for example `macro: { click: '//button', download: 'image' }`.
 - `download - XPath or subset`:
     - `method - image or unzip`: Downloads an image or extracts a browser-downloaded ZIP. For other browser file downloads, use an XPath string directly.
     - `xpath - XPath`: Sets the XPath element to download
