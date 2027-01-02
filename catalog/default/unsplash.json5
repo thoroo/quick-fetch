@@ -1,6 +1,7 @@
 {
     manual: {
         unsplash: {
+            label: 'Unsplash',
             output: '%USERPROFILE%/Pictures/Unsplash',
 
             direct: {

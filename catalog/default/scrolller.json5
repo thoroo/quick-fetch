@@ -1,6 +1,7 @@
 {
     manual: {
         scrolller: {
+            label: 'Scrolller',
             output: '%USERPROFILE%/Pictures/Scrolller',
 
             direct: {

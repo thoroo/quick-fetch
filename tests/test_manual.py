@@ -19,7 +19,7 @@ class ManualTests(unittest.TestCase):
     def test_pagination_images_resolve_from_project_and_must_exist(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            with patch.object(constants, "SETTINGS_DIR", root / "settings"):
+            with patch.object(constants, "PROJECT_DIR", root):
                 profile = manual_profile(page_next="next.png", page_prev="previous.png")
             self.assertEqual(profile.pagination, {
                 "page_next": root / "next.png",

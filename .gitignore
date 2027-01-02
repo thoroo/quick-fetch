@@ -164,5 +164,5 @@ cython_debug/
 # Visual Studio Code
 .vscode/
 /resources
-settings/config.ini
-settings/instructions.json5
+/config.ini
+/catalog/*.json5

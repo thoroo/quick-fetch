@@ -23,23 +23,24 @@ jobs:
         run: .venv/Scripts/python -m pip install -r requirements.txt
       - name: Check dependency compatibility
         run: .venv/Scripts/python -m pip check
-      - name: Load the example settings
+      - name: Generate and reload default settings
         run: |
           @'
           from pathlib import Path
+          from tempfile import TemporaryDirectory
           from unittest.mock import patch
 
           from quick_fetch import constants
           from quick_fetch.config import QuickFetchConfig
 
-          example = Path("settings/config.ini.example")
-          if not example.is_file():
-              raise FileNotFoundError(example)
-
-          with patch.object(constants, "CONFIG_FILE", example):
-              config = QuickFetchConfig()
-              assert config.read_download_timeout() == 120
-              assert config.read_hotkey(constants.KEY_EXIT).strip()
+          with TemporaryDirectory() as directory:
+              path = Path(directory) / "config.ini"
+              with patch.object(constants, "CONFIG_FILE", path):
+                  QuickFetchConfig()
+                  assert path.is_file()
+                  config = QuickFetchConfig(create=False)
+                  assert config.read_download_timeout() == 120
+                  assert config.read_hotkey(constants.KEY_EXIT) == "f4"
           '@ | .venv/Scripts/python -
       - name: Verify the launcher from another directory
         run: |
@@ -48,7 +49,7 @@ jobs:
           try {
             & $launcher --check-config
             if ($LASTEXITCODE -ne 0) { throw 'Launcher configuration check failed' }
-            & $launcher --dry-run --mode manual --profile unsplash
+            & $launcher --dry-run --mode manual --profile 'Unsplash (default)'
             if ($LASTEXITCODE -ne 0) { throw 'Launcher preview failed' }
             $PSNativeCommandUseErrorActionPreference = $false
             & $launcher --dry-run --mode manual --profile missing
@@ -56,8 +57,8 @@ jobs:
           } finally {
             Pop-Location
           }
-          if ((Test-Path settings/config.ini) -or (Test-Path settings/instructions.json5)) {
-            throw 'Launcher preview wrote settings files'
+          if (Test-Path config.ini) {
+            throw 'Launcher preview wrote config.ini'
           }
       - name: Run offline browser download tests
         run: .venv/Scripts/python -m unittest discover -s tests

@@ -5,13 +5,16 @@ import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
-from shutil import copyfile, copytree
+from shutil import copytree
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import json5
+
 from quick_fetch import __main__ as cli
 from quick_fetch import constants
+from quick_fetch.config import QuickFetchConfig
 from quick_fetch.instructions import validate_instructions
 
 
@@ -23,30 +26,29 @@ class StartupTests(unittest.TestCase):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.settings = self.root / "settings"
-        self.settings.mkdir()
-        self.instructions = self.settings / "instructions.json5"
-        self.config = self.settings / "config.ini"
-        copyfile(PROJECT / "settings/config.ini.example", self.config.with_suffix(".ini.example"))
+        self.catalog = self.root / "catalog"
+        self.catalog.mkdir()
+        self.instructions = self.catalog / "custom.json5"
+        self.config = self.root / "config.ini"
 
         settings = patch.multiple(
-            constants, SETTINGS_DIR=self.settings, CONFIG_FILE=self.config,
-            INSTRUCTIONS_FILE=self.instructions,
+            constants, PROJECT_DIR=self.root, CONFIG_FILE=self.config, CATALOG_DIR=self.catalog,
         )
         settings.start()
         self.addCleanup(settings.stop)
 
-    def test_check_and_preview_use_templates_without_creating_files(self):
-        copyfile(
-            PROJECT / "settings/instructions.json5.example",
-            self.instructions.with_suffix(".json5.example"),
-        )
+    def install_defaults(self):
+        copytree(PROJECT / "catalog/default", self.catalog / "default")
+
+    def test_check_and_preview_use_builtin_defaults_without_creating_files(self):
+        self.install_defaults()
         with patch.dict(os.environ, {"USERPROFILE": str(self.root)}):
             with redirect_stdout(StringIO()) as output, patch.object(cli, "_run_profile") as run:
                 self.assertEqual(cli.main(["--check-config"]), 0)
-                self.assertEqual(cli.main(["--dry-run", "--mode", "manual", "--profile", "unsplash"]), 0)
+                self.assertEqual(cli.main(["--dry-run", "--mode", "manual", "--profile", "Unsplash (default)"]), 0)
         run.assert_not_called()
-        self.assertIn("manual/unsplash", output.getvalue())
+        self.assertIn("Checked 3 profile(s)", output.getvalue())
+        self.assertIn("manual/Unsplash (default)", output.getvalue())
         self.assertIn(str(self.root / "Pictures" / "Unsplash"), output.getvalue())
         self.assertFalse(self.instructions.exists())
         self.assertFalse(self.config.exists())
@@ -68,6 +70,75 @@ class StartupTests(unittest.TestCase):
                     self.assertIn(message, log.output[0])
                     run.assert_not_called()
 
+    def test_manage_disables_bundled_recipe_across_restarts(self):
+        self.install_defaults()
+        with patch("builtins.input", side_effect=["2", "3", "1", "4", "3"]):
+            with redirect_stdout(StringIO()) as output, patch.object(cli, "_run_profile") as run:
+                self.assertEqual(cli.main([]), 0)
+        run.assert_not_called()
+        self.assertIn("3. Unsplash (default) [Manual, enabled]\n", output.getvalue())
+        self.assertIn("3. Unsplash (default) [Manual, disabled]\n", output.getvalue())
+
+        with patch("builtins.input", side_effect=["1", "1"]), redirect_stdout(StringIO()) as output:
+            self.assertEqual(cli.main(["--dry-run"]), 0)
+        self.assertIn("Civitai (default)", output.getvalue())
+        self.assertIn("Scrolller (default)", output.getvalue())
+        self.assertNotIn("Unsplash", output.getvalue())
+
+        source = self.catalog / "default/unsplash.json5"
+        source.write_text(source.read_text(encoding="utf-8").replace("'Unsplash'", "'Renamed'"), encoding="utf-8")
+        with self.assertLogs("rich", level="ERROR") as log:
+            self.assertEqual(cli.main(["--dry-run", "--mode", "manual", "--profile", "Renamed (default)"]), 1)
+        self.assertIn("No enabled profile", log.output[0])
+
+    def test_manage_shows_only_mode_and_enabled_status_at_each_log_level(self):
+        self.install_defaults()
+        self.instructions.write_text(
+            "{manual: {demo: {output: 'out', direct: {download: 'image'}}}}",
+            encoding="utf-8",
+        )
+        for level in ("INFO", "DEBUG"):
+            with self.subTest(level=level):
+                config = QuickFetchConfig(create=False)
+                config.set(constants.SECTION_GENERAL, constants.KEY_LOG_LEVEL, level)
+                with self.config.open("w", encoding="utf-8") as file:
+                    config.write(file)
+                with patch("builtins.input", side_effect=["2", "5", "3"]):
+                    with redirect_stdout(StringIO()) as output:
+                        self.assertEqual(cli.main([]), 0)
+                self.assertIn("1. Civitai (default) [Manual, enabled]\n", output.getvalue())
+                self.assertIn("4. demo [Manual, enabled]\n", output.getvalue())
+
+    def test_manage_copies_current_destination_and_preserves_bundled_recipe(self):
+        self.install_defaults()
+        bundled = self.catalog / "default/civitai.json5"
+        original = bundled.read_bytes()
+        self.instructions.write_text(
+            "{manual: {existing: {output: 'existing', direct: {download: 'image'}}}}", encoding="utf-8"
+        )
+        existing = self.instructions.read_bytes()
+
+        with patch("builtins.input", side_effect=[
+            "2", "1", "2", "%USERPROFILE%/bundled",
+            "1", "3", "custom.json5", "civitai.json5", "6", "3",
+        ]), redirect_stdout(StringIO()) as output:
+            self.assertEqual(cli.main([]), 0)
+        self.assertIn("filename is already in use", output.getvalue())
+
+        custom = self.catalog / "civitai.json5"
+        recipe = json5.loads(custom.read_text(encoding="utf-8"))
+        self.assertEqual(recipe["manual"]["civitai"]["output"], "%USERPROFILE%/bundled")
+        recipe["manual"]["civitai"]["output"] = "custom-destination"
+        custom.write_text(json5.dumps(recipe), encoding="utf-8")
+        self.assertEqual(bundled.read_bytes(), original)
+        self.assertEqual(self.instructions.read_bytes(), existing)
+
+        with patch.dict(os.environ, {"USERPROFILE": str(self.root)}):
+            for name, folder in (("Civitai (default)", "bundled"), ("Civitai", "custom-destination")):
+                with self.subTest(name=name), patch.object(cli, "_run_profile", return_value=0) as run:
+                    self.assertEqual(cli.main(["--mode", "manual", "--profile", name]), 0)
+                self.assertEqual(run.call_args.args[1].output, self.root / folder)
+
     def test_incompatible_output_paths_fail_validation(self):
         (self.root / "file").touch()
         (self.root / "folder").mkdir()
@@ -84,10 +155,7 @@ class StartupTests(unittest.TestCase):
                     profile.validate_paths()
 
     def test_normal_startup_creates_directory_and_propagates_execution_error(self):
-        copyfile(
-            PROJECT / "settings/instructions.json5.example",
-            self.instructions.with_suffix(".json5.example"),
-        )
+        self.install_defaults()
         output = self.root / "Pictures" / "Unsplash"
         browser = Mock(_quickfetch_attached=False)
 
@@ -105,6 +173,10 @@ class StartupTests(unittest.TestCase):
                 self.assertEqual(cli.main(["--mode", "manual", "--profile", "unsplash"]), 1)
         browser.quit.assert_called_once()
         self.assertIn("test execution failure", log.output[0])
+        self.assertTrue(self.config.is_file())
+        config = QuickFetchConfig(create=False)
+        self.assertEqual(config.read_download_timeout(), 120)
+        self.assertEqual(config.read_hotkey(constants.KEY_DOWNLOAD_DIRECT), "home")
 
     def test_append_creates_a_file_without_truncating_it_on_restart(self):
         profile = validate_instructions({
@@ -123,10 +195,7 @@ class StartupTests(unittest.TestCase):
         })
         outsider = self.root / "another folder"
         outsider.mkdir()
-        copyfile(
-            PROJECT / "settings/instructions.json5.example",
-            self.instructions.with_suffix(".json5.example"),
-        )
+        self.install_defaults()
         python_path = os.pathsep.join([str(self.root), *[str(Path(p).resolve()) for p in sys.path if p]])
         result = subprocess.run(
             [sys.executable, "-m", "quick_fetch", "--check-config"],

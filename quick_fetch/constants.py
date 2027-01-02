@@ -1,10 +1,12 @@
 from pathlib import Path
 
-SETTINGS_DIR = Path(__file__).resolve().parents[1] / 'settings'
-CONFIG_FILE = SETTINGS_DIR / 'config.ini'
-INSTRUCTIONS_FILE = SETTINGS_DIR / 'instructions.json5'
+PROJECT_DIR = Path(__file__).resolve().parents[1]
+CONFIG_FILE = PROJECT_DIR / 'config.ini'
+CATALOG_DIR = PROJECT_DIR / 'catalog'
 
 SECTION_GENERAL = 'General'
+SECTION_ENABLED = 'EnabledInstructions'
+SECTION_OUTPUTS = 'BundledOutputs'
 KEY_SOUND = 'ThemeSound'
 KEY_LOG_LEVEL = 'LogLevel'
 KEY_DOWNLOAD_TIMEOUT = 'Timeout'

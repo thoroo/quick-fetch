@@ -1,9 +1,6 @@
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from shutil import copyfile
-
-import json5
 
 from quick_fetch import constants as const
 
@@ -54,24 +51,6 @@ class Profile:
             self.output.mkdir(parents=True, exist_ok=True)
 
 
-def load_instructions(*, create=True):
-    path = const.INSTRUCTIONS_FILE
-    if not path.exists():
-        example = path.with_suffix(path.suffix + ".example")
-        if not example.is_file():
-            raise FileNotFoundError(f"Missing instructions file {path} and template {example}")
-        if create:
-            copyfile(example, path)
-        else:
-            path = example
-
-    try:
-        with path.open(encoding="utf-8") as file:
-            return json5.load(file)
-    except ValueError as exc:
-        raise ValueError(f"{path}: {exc}") from exc
-
-
 def _text(value, label):
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f'{label} must be a non-empty string')
@@ -83,7 +62,7 @@ def _path(value, label):
     if "%USERPROFILE%" in value:
         value = value.replace("%USERPROFILE%", os.environ.get("USERPROFILE") or str(Path.home()))
     path = Path(os.path.expandvars(value)).expanduser()
-    return (const.SETTINGS_DIR.parent / path).absolute()
+    return (const.PROJECT_DIR / path).absolute()
 
 
 def _download_kind(value):
@@ -161,7 +140,7 @@ def find_automatic_action(instructions):
     )
 
 
-def _profile(mode, config):
+def _profile(mode, config, *, output_override=None):
     if not isinstance(config, dict):
         raise ValueError("profile must be an object")
 
@@ -181,29 +160,37 @@ def _profile(mode, config):
         _text(action.get("xpath"), "save_from_url.xpath")
         _text(action.get("attr", "src"), "save_from_url.attr")
 
-    output = _path(config.get("output"), "output")
+    output = _path(config.get("output") if output_override is None else output_override, "output")
     check_dir = config.get("check_against_dir")
     check_dir = _path(check_dir, "check_against_dir") if check_dir else None
     return Profile(config, output, output_kind, input_file, check_dir, pagination)
 
 
-def validate_instructions(data):
-    """Validate profile structure and resolve path strings without creating any files."""
+def instruction_sections(data):
     if not isinstance(data, dict):
         raise ValueError("Top-level instructions must be an object")
     if not data:
         raise ValueError("No profiles configured. Add a profile under manual or automatic.")
 
-    profiles = {}
     for mode, sections in data.items():
         if mode not in const.MODES:
             raise ValueError(f'Invalid mode "{mode}" (allowed: {", ".join(const.MODES)})')
         if not isinstance(sections, dict) or not sections:
             raise ValueError(f'Mode "{mode}" must contain at least one profile')
-        profiles[mode] = {}
         for name, config in sections.items():
-            try:
-                profiles[mode][name] = _profile(mode, config)
-            except (OSError, ValueError) as exc:
-                raise ValueError(f"{mode}/{name}: {exc}") from exc
+            yield mode, name, config
+
+
+def validate_profile(mode, name, config, *, output_override=None):
+    try:
+        return _profile(mode, config, output_override=output_override)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{mode}/{name}: {exc}") from exc
+
+
+def validate_instructions(data):
+    """Validate profile structure and resolve path strings without creating any files."""
+    profiles = {}
+    for mode, name, config in instruction_sections(data):
+        profiles.setdefault(mode, {})[name] = validate_profile(mode, name, config)
     return profiles

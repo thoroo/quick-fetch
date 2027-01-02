@@ -1,7 +1,8 @@
 {
     manual: {
-        unsplash: {
-            output: '%USERPROFILE%/Pictures/Unsplash',
+        civitai: {
+            label: 'Civitai',
+            output: '%USERPROFILE%/Pictures/Civitai',
 
             direct: {
                 url_from_mouse: 'image',
@@ -11,9 +12,10 @@
             indirect: {
                 url_from_mouse: 'link',
                 move_to_url: '',
+                click: '//*[@id="main"]/main/div/div[1]/div[2]/div/div/div/div/div[1]/div/button',
                 download: {
                     method: 'image',
-                    xpath: '/html/body/div/div/div[3]/div/div[1]/div[3]/div/div/button/img',
+                    xpath: '//*[@id="main"]/main/div/div[1]/div[2]/div/div/div/div/div/img',
                     attr: 'src'
                 }
             }

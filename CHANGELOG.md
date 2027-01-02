@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a recipe catalog with bundled and custom instructions, per-instruction destinations, and persistent selections. QuickFetch generates the root `config.ini` from built-in defaults when needed.
 - Added tag-triggered GitHub Releases with version checks, Windows smoke tests, and notes from this changelog.
 - Fixed browser ZIP extraction so it uses the configured download folder, preserves existing destinations, and cleans up after failed extraction.
 - Fixed manual pagination and shortcuts. Pagination uses the selected profile's button images and checks the destination hostname. Manual sessions register only applicable shortcuts, report conflicts, and support ordered action blocks through `macro`.

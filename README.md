@@ -21,7 +21,7 @@ In both cases, `Quick-fetch` helps streamline the process, reducing the number o
 
 - **Multi-page support**: Quickly navigate between pages using keyboard shortcuts.
 - **Flexible download options**: Choose from direct or indirect downloads for images and files.
-- **Customizable download paths**: Specify a user-defined directory for all downloads.
+- **Customizable download paths**: Choose a destination for each instruction.
 - **Metadata-based file naming**: Customize file names using metadata from web elements.
 - **Zip file extraction**: Automatically unzip downloaded files.
 - **Interactive console**: Enjoy a clean and colorful console experience with rich logging.
@@ -42,9 +42,9 @@ cd quick-fetch
 - Currently **only** runs using Chrome driver
 
 ## Usage
-On Windows, run `run.bat` from any working directory. You can also run `python -m quick_fetch` after installing the dependencies and preparing Chrome. QuickFetch reads `settings/` from the project directory and resolves relative profile paths from the project root. On a normal run, missing settings files are copied from the templates.
+On Windows, run `run.bat` from any working directory. You can also run `python -m quick_fetch` after installing the dependencies and preparing Chrome. If `config.ini` is missing, QuickFetch creates it in the project root using the defaults below. Relative paths in recipes and destination overrides start at the project root.
 
-Choose a mode and then an instruction.
+Choose a mode and then an instruction. The menus show enabled instructions for each mode.
 
 - **Manual** uses hotkeys to run direct or indirect actions. Hover over the image or link before pressing the configured hotkey. Set `output` to a directory for downloads or a file for the `append` action. QuickFetch creates missing destinations based on the action, regardless of filename extension. A browser file download specified as an XPath can also use an existing file as its destination. Press Esc to exit.
 - **Automatic** reads a UTF-8 file with one page URL per line. Set `input_file`, the download directory in `output`, and `save_from_url` with an XPath and optional attribute (defaults to `src`). QuickFetch creates the output directory when needed and removes each URL from the input file after saving its image or finding an existing file through the configured duplicate checks. Run the same instruction again to resume with failed and unprocessed URLs. The batch summary reports saved images, existing images, and failures by reason.
@@ -53,10 +53,10 @@ Choose a mode and then an instruction.
 
 ```bat
 run.bat --check-config
-run.bat --dry-run --mode manual --profile unsplash
+run.bat --dry-run --mode manual --profile "Unsplash (default)"
 ```
 
-These options also work with `python -m quick_fetch`. `--check-config` validates the settings and checks the paths of every profile. `--dry-run` shows the selected profile's actions, paths, and whether its output needs to be created. Omit the selection arguments to choose the profile interactively. Both commands use the templates if settings files are missing, without creating settings files or output, launching Chrome, or registering hotkeys.
+These options also work with `python -m quick_fetch`. `--check-config` validates the settings and checks the paths of every profile, including disabled ones. `--dry-run` shows the selected enabled profile's actions, paths, and whether its output needs to be created. Pass its menu label or omit the selection arguments to choose it interactively. Both commands use the built-in defaults when `config.ini` is missing and run without creating settings files or output, launching Chrome, or registering hotkeys.
 
 Normal startup validates profile actions and checks the selected profile's paths before launching Chrome. Invalid settings and execution errors return a nonzero exit code. Automatic batches also return a nonzero code if any entries are left for retry.
 
@@ -84,7 +84,12 @@ You can configure custom hotkeys for the following actions:
 QuickFetch registers shortcuts for the selected profile's action groups and pagination images. Omit a shortcut or leave it blank to disable it. Esc always exits. Active shortcuts must be distinct and cannot begin with another active shortcut.
 
 ### Instructions
-In `settings/instructions.json5`, put each named instruction under `manual` or `automatic`. Move existing top-level instructions under `manual` when upgrading. Start with [the manual template](settings/instructions.json5.example) or a site example in [the catalog](catalog/).
+
+QuickFetch ships Civitai, Scrolller, and Unsplash recipes in [`catalog/default/`](catalog/default/), all enabled on first run. Open **Manage instructions** from the startup menu to enable or disable recipes individually, set or reset a bundled recipe's destination, or use **Copy to custom**. A copy starts with the bundled recipe's current destination and can be edited independently.
+
+Put custom `.json5` files directly in `catalog/`. Put each instruction under `manual` or `automatic` and set its destination with `output`. The instruction key supplies its menu name unless you provide a `label`. Bundled entries display `(default)` after the name, so **Civitai (default)** and a custom **Civitai** can both be enabled. QuickFetch saves selections and bundled destination overrides in `config.ini`. Git ignores that file and the custom recipes.
+
+When upgrading an older checkout, copy `settings/config.ini` to the project root and move your instructions into a JSON5 file directly under `catalog/`. Nest any older top-level instructions under `manual` or `automatic` as appropriate.
 
 An automatic instruction looks like this.
 

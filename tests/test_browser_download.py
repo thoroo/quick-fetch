@@ -27,9 +27,8 @@ class BrowserDownloadTests(unittest.TestCase):
         self.element.is_enabled.return_value = True
         self.element.get_attribute.return_value = "https://example.test/expected.bin"
         self.driver.find_element.return_value = self.element
-        example = Path("settings/config.ini.example")
-        with patch.object(constants, "CONFIG_FILE", example):
-            self.config = QuickFetchConfig()
+        with patch.object(constants, "CONFIG_FILE", Path(self.staging.name) / "config.ini"):
+            self.config = QuickFetchConfig(create=False)
         self.config.set(constants.SECTION_GENERAL, constants.KEY_DOWNLOAD_TIMEOUT, "1")
         patches = ExitStack()
         self.addCleanup(patches.close)

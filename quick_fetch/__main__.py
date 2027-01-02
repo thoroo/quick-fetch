@@ -1,6 +1,7 @@
 import argparse
 import logging
 import os
+from collections import Counter
 from tempfile import TemporaryDirectory
 
 from colorama import Fore, init
@@ -8,16 +9,17 @@ from colorama import Fore, init
 import quick_fetch
 from quick_fetch import constants as const
 from quick_fetch import logger
+from quick_fetch.catalog import copy_to_custom, load_catalog
 from quick_fetch.config import QuickFetchConfig
 from quick_fetch.exit_handler import clean_exit
-from quick_fetch.instructions import find_automatic_action, load_instructions, validate_instructions
+from quick_fetch.instructions import find_automatic_action
 
 
-def _select(options, title, prompt):
+def _select(options, title, prompt, *, display=str):
     print(title)
     choices = list(options)
     for index, choice in enumerate(choices, 1):
-        print(f"{index}. {choice}")
+        print(f"{index}. {display(choice)}")
     while True:
         try:
             index = int(input(prompt))
@@ -26,6 +28,74 @@ def _select(options, title, prompt):
         if 1 <= index <= len(choices):
             return choices[index - 1]
         print("Invalid selection. Enter a number from the list.")
+
+
+def _copy_instruction(entry):
+    while True:
+        filename = input("Custom recipe filename (Enter to cancel): ").strip()
+        if not filename:
+            return
+        try:
+            target = copy_to_custom(entry, filename)
+        except FileExistsError:
+            print("That filename is already in use. Enter a different name.")
+        except ValueError as exc:
+            print(exc)
+        else:
+            print(f"Copied to {target.relative_to(const.PROJECT_DIR)}")
+            return
+
+
+def _manage_instructions(settings, entries):
+    while entries:
+        def display(entry):
+            if entry is None:
+                return "Back"
+            status = "enabled" if entry.enabled else "disabled"
+            return f"{entry.display_name} [{entry.mode.capitalize()}, {status}]"
+
+        entry = _select([*entries, None], "\nManage instructions", "Select instruction: ", display=display)
+        if entry is None:
+            return
+
+        toggle = "Disable" if entry.enabled else "Enable"
+        actions = [toggle]
+        if entry.bundled:
+            actions.extend(["Set destination", "Copy to custom"])
+        print(f"Destination: {entry.profile.output}")
+        action = _select([*actions, "Back"], entry.display_name, "Select action: ")
+        if action == toggle:
+            settings.save_instruction_setting(const.SECTION_ENABLED, entry.setting_key, str(not entry.enabled))
+        elif action == "Set destination":
+            destination = input("Destination (Enter to restore the bundled default): ").strip()
+            settings.save_instruction_setting(const.SECTION_OUTPUTS, entry.setting_key, destination or None)
+        elif action == "Copy to custom":
+            _copy_instruction(entry)
+        entries = load_catalog(settings)
+    print("The catalog is empty. Add a JSON5 recipe under catalog/.")
+
+
+def _select_instruction(entries, name):
+    if name is None:
+        counts = Counter(entry.display_name for entry in entries)
+
+        def display(entry):
+            if entry is None:
+                return "Back"
+            if counts[entry.display_name] == 1:
+                return entry.display_name
+            return f"{entry.display_name} [{entry.setting_key}]"
+
+        return _select([*entries, None], "\nWhich instruction should be used?", "Select instruction: ",
+                       display=display)
+
+    matches = [entry for entry in entries if name in (entry.display_name, entry.setting_key)]
+    if not matches:
+        matches = [entry for entry in entries if name == entry.name]
+    if len(matches) > 1:
+        alternatives = ", ".join(entry.setting_key for entry in matches)
+        raise ValueError(f'Profile "{name}" is ambiguous. Use one of these identifiers: {alternatives}')
+    return matches[0] if matches else None
 
 
 def _validate_profile_paths(mode, name, profile):
@@ -108,24 +178,50 @@ def main(argv=None):
     try:
         preview = args.check_config or args.dry_run
         CONFIG = QuickFetchConfig(create=not preview)
-        profiles = validate_instructions(load_instructions(create=not preview))
         log_level = CONFIG.validate()
+        entries = load_catalog(CONFIG)
         if args.check_config:
-            for mode, sections in profiles.items():
-                for name, profile in sections.items():
-                    _validate_profile_paths(mode, name, profile)
-            print(f"Configuration valid. Checked {sum(map(len, profiles.values()))} profile(s).")
+            if not entries:
+                raise ValueError("No profiles configured. Add a JSON5 recipe under catalog/.")
+            for entry in entries:
+                _validate_profile_paths(entry.mode, entry.display_name, entry.profile)
+            print(f"Configuration valid. Checked {len(entries)} profile(s).")
             return 0
 
-        mode = args.mode or _select(profiles, "Which mode should be used?", "Select mode: ")
-        if mode not in profiles:
-            raise ValueError(f"No profiles configured for {mode} mode")
-        name = args.profile
-        if name is None:
-            name = _select(profiles[mode], "\nWhich instruction should be used?", "Select instruction: ")
-        if name not in profiles[mode]:
-            raise ValueError(f'No profile named "{name}" in {mode} mode')
-        profile = profiles[mode][name]
+        while True:
+            enabled = [entry for entry in entries if entry.enabled]
+            modes = [mode for mode in const.MODES if any(entry.mode == mode for entry in enabled)]
+            if not modes and not (preview or args.mode):
+                print("No instructions are enabled.")
+            if args.mode:
+                mode = args.mode
+            elif preview:
+                if not modes:
+                    raise ValueError("No instructions are enabled.")
+                mode = _select([*modes, "Exit"], "Which mode should be used?", "Select mode: ",
+                               display=str.capitalize)
+            else:
+                mode = _select([*modes, "Manage instructions", "Exit"], "QuickFetch", "Select option: ",
+                               display=lambda option: option.capitalize() if option in const.MODES else option)
+            if mode == "Exit":
+                return 0
+            if mode == "Manage instructions":
+                _manage_instructions(CONFIG, entries)
+                entries = load_catalog(CONFIG)
+                continue
+
+            choices = [entry for entry in enabled if entry.mode == mode]
+            if not choices:
+                raise ValueError(f"No enabled profiles for {mode} mode")
+            entry = _select_instruction(choices, args.profile)
+            if entry is not None:
+                break
+            if args.profile is not None:
+                raise ValueError(f'No enabled profile named "{args.profile}" in {mode} mode')
+            if args.mode is not None:
+                return 0
+
+        name, profile = entry.display_name, entry.profile
         _validate_profile_paths(mode, name, profile)
         if args.dry_run:
             _preview(mode, name, profile)

@@ -87,8 +87,8 @@ class ChromeDownloadIntegrationTests(unittest.TestCase):
         self.addCleanup(server.shutdown)
         self.url = f"http://127.0.0.1:{server.server_port}/"
 
-        with patch.object(constants, "CONFIG_FILE", Path("settings/config.ini.example")):
-            self.config = QuickFetchConfig()
+        with patch.object(constants, "CONFIG_FILE", Path(self.staging.name) / "config.ini"):
+            self.config = QuickFetchConfig(create=False)
 
         self.chrome = webdriver.Chrome
         self.driver_path = shutil.which("chromedriver")
