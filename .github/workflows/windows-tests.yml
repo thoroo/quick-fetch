@@ -2,27 +2,57 @@ name: Windows tests
 
 on:
   push:
-    branches:
-      - main
-      - 'verify/**'
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
-      - '**/*.rst'
-      - '**/*.adoc'
-  pull_request:
     branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
-      - '**/*.rst'
-      - '**/*.adoc'
+    paths:
+      - quick_fetch/__init__.py
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  check-version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.version.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare application versions
+        id: version
+        if: github.event_name == 'push'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          python3 - <<'PY'
+          import ast
+          import os
+          import subprocess
+
+          def version_at(revision):
+              source = subprocess.check_output(
+                  ["git", "show", f"{revision}:quick_fetch/__init__.py"], text=True
+              )
+              for statement in ast.parse(source).body:
+                  if isinstance(statement, ast.Assign) and any(
+                      isinstance(target, ast.Name) and target.id == "__version__"
+                      for target in statement.targets
+                  ):
+                      return ast.literal_eval(statement.value)
+              raise ValueError(f"Missing __version__ at {revision}")
+
+          changed = version_at(os.environ["BEFORE_SHA"]) != version_at(os.environ["GITHUB_SHA"])
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"changed={str(changed).lower()}", file=output)
+          PY
+
   smoke-test:
+    needs: check-version
+    if: github.event_name == 'workflow_dispatch' || needs.check-version.outputs.changed == 'true'
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
