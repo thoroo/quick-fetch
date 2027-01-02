@@ -12,10 +12,9 @@
             indirect: {
                 url_from_mouse: 'link',
                 move_to_url: '',
-                click: '//*[@id="main"]/main/div/div[1]/div[2]/div/div/div/div/div[1]/div/button',
                 download: {
                     method: 'image',
-                    xpath: '//*[@id="main"]/main/div/div[1]/div[2]/div/div/div/div/div/img',
+                    xpath: '//*[@id="main"]//main//img[contains(@src, "/original=true/")]',
                     attr: 'src'
                 }
             }
