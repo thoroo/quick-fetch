@@ -4,13 +4,12 @@ from pathlib import Path
 from urllib.request import urlopen
 
 from selenium import webdriver
+from selenium.common.exceptions import NoSuchElementException
 from selenium.webdriver.chrome.options import Options
+from selenium.webdriver.common.by import By
 from pywinauto import Application
 
 from quick_fetch import logger
-from selenium.webdriver.common.by import By
-
-from selenium.common.exceptions import NoSuchElementException
 
 def find_chrome():
     """Finds the top most Chrome application that is currently open"""
@@ -21,15 +20,20 @@ def find_chrome():
     return app.top_window()
 
 def element_exist(xpath):
-    """Checks whether a certain element using XPath exists on the page or note."""
+    """Wait briefly for an optional XPath gate to appear."""
     from __main__ import DRIVER
 
-    try:
-        time.sleep(0.5)
-        DRIVER.find_element(By.XPATH, xpath)
-    except NoSuchElementException:
-        return False
-    return True
+    deadline = time.monotonic() + 0.5
+    while True:
+        try:
+            DRIVER.find_element(By.XPATH, xpath)
+        except NoSuchElementException:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            time.sleep(min(0.1, remaining))
+        else:
+            return True
 
 def set_download_directory(driver, directory):
     """Route Chrome downloads to an absolute directory without a save prompt."""

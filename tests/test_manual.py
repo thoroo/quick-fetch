@@ -4,10 +4,13 @@ import unittest
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
+from selenium.common.exceptions import NoSuchElementException
+
 from quick_fetch import __main__ as cli
-from quick_fetch import constants, fetch, hotkeys, page_navigator
+from quick_fetch import constants, driver, fetch, hotkeys, page_navigator
 from quick_fetch.config import DEFAULT_CONFIG
 from quick_fetch.instructions import validate_instructions
 
@@ -17,6 +20,33 @@ def manual_profile(**config):
 
 
 class ManualTests(unittest.TestCase):
+    def test_gate_polls_for_presence_and_skips_missing_elements(self):
+        for available_at, elapsed in ((0, 0), (0.25, 0.3), (1, 0.5)):
+            with self.subTest(available_at=available_at):
+                clock = 0
+
+                def find(*_args):
+                    if clock < available_at:
+                        raise NoSuchElementException()
+                    return Mock()
+
+                def sleep(seconds):
+                    nonlocal clock
+                    clock += seconds
+
+                browser = Mock()
+                browser.find_element.side_effect = find
+                with patch.object(__main__, "DRIVER", browser, create=True), patch.object(
+                    driver, "time", SimpleNamespace(monotonic=lambda: clock, sleep=sleep)
+                ), patch.object(fetch, "click_on_page") as click:
+                    self.assertTrue(fetch.run_actions({"gatekeeper": "//button"}))
+
+                self.assertAlmostEqual(clock, elapsed)
+                if available_at <= 0.5:
+                    click.assert_called_once_with("//button")
+                else:
+                    click.assert_not_called()
+
     def test_pagination_images_resolve_from_project_and_must_exist(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

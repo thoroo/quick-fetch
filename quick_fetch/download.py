@@ -87,7 +87,7 @@ def download_image(url):
     return download_image_outcome(url) is ImageDownloadOutcome.SAVED
 
 
-def download_image_outcome(url):
+def download_image_outcome(url, *, session=None):
     from __main__ import OUTPUT_TARGET, CHECK_AGAINST_STEMS
 
     if not url:
@@ -117,12 +117,16 @@ def download_image_outcome(url):
         return ImageDownloadOutcome.ALREADY_PRESENT
 
     try:
+        get = requests.get if session is None else session.get
+        if session is not None:
+            # Keep each image request independent while reusing connections.
+            session.cookies.clear()
         out_file = NamedTemporaryFile(
             dir=os.path.dirname(file_path) or ".", prefix=".quick-fetch-", suffix=".part",
             delete=False,
         )
         try:
-            with out_file, requests.get(url, stream=True, timeout=20) as response:
+            with out_file, get(url, stream=True, timeout=20) as response:
                 response.raise_for_status()
                 shutil.copyfileobj(response.raw, out_file)
 

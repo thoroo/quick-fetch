@@ -1,12 +1,18 @@
+import os
 import time
+from pathlib import Path
+from threading import Lock
+
 import pyautogui
 import pyperclip
 import validators
 import chime
-import os
 
 from quick_fetch import logger
 from quick_fetch.driver import find_chrome
+
+_url_indexes = {}
+_url_index_lock = Lock()
 
 def get_mapped_key(type):
     key_mapping = {
@@ -93,12 +99,14 @@ def save_url():
 def close_tab():
     pyautogui.hotkey('ctrl', 'w')
 
+
+def _file_signature(stat):
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
 def append_url():
     """Append URL to output file if not already present."""
     from __main__ import OUTPUT_TARGET
-    from quick_fetch import logger
-    import pyperclip
-    import os
 
     url = pyperclip.paste().strip()
 
@@ -106,23 +114,37 @@ def append_url():
         logger.debug("No URL found in clipboard. Nothing saved.")
         return
 
-    # Create file if missing
-    if not os.path.exists(OUTPUT_TARGET):
-        open(OUTPUT_TARGET, "w", encoding="utf-8").close()
+    path = Path(OUTPUT_TARGET).resolve()
+    with _url_index_lock:
+        with path.open("a+", encoding="utf-8") as file:
+            before = path.stat()
+            signature = _file_signature(before)
+            cached_signature, existing = _url_indexes.get(path, (None, None))
+            # Refresh on the next action after an edit, truncation, or replacement
+            # changes the file's identity, size, or timestamps.
+            if signature != cached_signature:
+                file.seek(0)
+                existing = {line for raw in file if (line := raw.strip())}
+                _url_indexes[path] = signature, existing
 
-    # Read existing URLs
-    with open(OUTPUT_TARGET, "r", encoding="utf-8") as f:
-        existing = {line.strip() for line in f if line.strip()}
+            if url in existing:
+                logger.debug(f"URL already exists. Skipping: {url}")
+                return
 
-    # Skip duplicates
-    if url in existing:
-        logger.debug(f"URL already exists. Skipping: {url}")
-        return
+            # Invalidate before writing so a failed write is re-read next time.
+            del _url_indexes[path]
+            text = ("\n" if before.st_size else "") + url
+            file.write(text)
 
-    # Append on new line
-    with open(OUTPUT_TARGET, "a", encoding="utf-8") as f:
-        if os.path.getsize(OUTPUT_TARGET) > 0:
-            f.write("\n")
-        f.write(url)
+        # Windows can update the modification time when the writer closes.
+        try:
+            after = path.stat()
+        except FileNotFoundError:
+            return
+        expected_size = before.st_size + len(text.replace("\n", os.linesep).encode("utf-8"))
+        if (after.st_dev == before.st_dev and after.st_ino == before.st_ino
+                and after.st_size == expected_size and "\n" not in url and "\r" not in url):
+            existing.add(url)
+            _url_indexes[path] = _file_signature(after), existing
 
     logger.debug(f"URL appended to file: {url}")

@@ -4,6 +4,7 @@ from pathlib import Path
 from stat import S_IMODE
 from tempfile import NamedTemporaryFile
 
+from requests import Session
 from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
@@ -37,7 +38,7 @@ def _save_pending(queue, previous_text, pending):
     return text
 
 
-def _process_url(driver, wait, url, xpath, attr):
+def _process_url(driver, wait, session, url, xpath, attr):
     logger.debug("Processing URL: %s", url)
     try:
         driver.get(url)
@@ -54,7 +55,7 @@ def _process_url(driver, wait, url, xpath, attr):
             return ImageDownloadOutcome.FAILED, "matched element has no image URL"
 
         logger.debug(f"Found image URL: {img_url}")
-        outcome = download_image_outcome(img_url)
+        outcome = download_image_outcome(img_url, session=session)
     except Exception as exc:
         logger.error(f"Could not process {url}: {exc}")
         return ImageDownloadOutcome.FAILED, "page or image processing error"
@@ -92,22 +93,23 @@ def run_macro():
 
     logger.info("Processing %d queued URL(s).", pending_count)
     try:
-        for index, url in enumerate(urls):
-            outcome, reason = _process_url(DRIVER, wait, url, xpath, attr)
-            outcomes[outcome] += 1
-            if outcome is ImageDownloadOutcome.FAILED:
-                logger.warning(f"Keeping {url} for retry ({reason})")
-                failures[reason] += 1
-                retry.append(url)
-                continue
+        with Session() as session:
+            for index, url in enumerate(urls):
+                outcome, reason = _process_url(DRIVER, wait, session, url, xpath, attr)
+                outcomes[outcome] += 1
+                if outcome is ImageDownloadOutcome.FAILED:
+                    logger.warning(f"Keeping {url} for retry ({reason})")
+                    failures[reason] += 1
+                    retry.append(url)
+                    continue
 
-            # Checkpoint completed entries so an interrupted batch can resume.
-            try:
-                queue_text = _save_pending(queue, queue_text, retry + urls[index + 1:])
-            except OSError as exc:
-                logger.error(f"Batch stopped because the queue update failed for {queue}: {exc}")
-                break
-            pending_count -= 1
+                # Checkpoint completed entries so an interrupted batch can resume.
+                try:
+                    queue_text = _save_pending(queue, queue_text, retry + urls[index + 1:])
+                except OSError as exc:
+                    logger.error(f"Batch stopped because the queue update failed for {queue}: {exc}")
+                    break
+                pending_count -= 1
     finally:
         logger.info(
             f"Automatic batch summary — saved: {outcomes[ImageDownloadOutcome.SAVED]}, "

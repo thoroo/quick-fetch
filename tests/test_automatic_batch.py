@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from quick_fetch import download, macro
+from quick_fetch import macro
 
 
 class AutomaticBatchTests(unittest.TestCase):
@@ -33,9 +33,12 @@ class AutomaticBatchTests(unittest.TestCase):
         settings.start()
         self.addCleanup(settings.stop)
 
-        request = patch.object(download.requests, "get")
-        self.get = request.start()
-        self.addCleanup(request.stop)
+        session_factory = patch.object(macro, "Session")
+        self.session_factory = session_factory.start()
+        self.addCleanup(session_factory.stop)
+        self.session_context = self.session_factory.return_value
+        self.session = self.session_context.__enter__.return_value
+        self.get = self.session.get
         self.get.return_value.__enter__.return_value.raw = BytesIO(b"complete image")
 
     def queue_pages(self, *names):
@@ -66,6 +69,10 @@ class AutomaticBatchTests(unittest.TestCase):
         self.assertEqual((self.output / "saved.jpg").read_bytes(), b"complete image")
         self.assertEqual((self.output / "present.jpg").read_bytes(), b"existing image")
         self.assertEqual(self.get.call_count, 2)
+        self.session_factory.assert_called_once_with()
+        self.session_context.__exit__.assert_called_once_with(None, None, None)
+        self.assertEqual(self.session.cookies.clear.call_count, 2)
+        self.assertEqual(self.get.call_args.kwargs, {"stream": True, "timeout": 20})
         self.assertIn("saved: 1, already present: 1, failed: 2", "\n".join(log.output))
         self.assertIn("matched element has no image URL: 1", "\n".join(log.output))
         self.assertIn("image download failed: 1", "\n".join(log.output))
@@ -78,6 +85,7 @@ class AutomaticBatchTests(unittest.TestCase):
             macro.run_macro()
 
         self.assertEqual(self.queue.read_text(encoding="utf-8").splitlines(), [urls[1]])
+        self.session_context.__exit__.assert_called_once()
 
     def test_failed_replace_leaves_readable_queue_and_retry_finds_saved_image(self):
         urls = self.queue_pages("first", "second")
