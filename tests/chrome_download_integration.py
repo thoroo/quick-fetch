@@ -18,6 +18,7 @@ from quick_fetch import constants
 from quick_fetch.config import QuickFetchConfig
 from quick_fetch.download import download
 from quick_fetch.driver import create_driver
+from quick_fetch.exit_handler import clean_exit
 
 
 FIRST_CHUNK = b"x" * (128 * 1024)
@@ -98,7 +99,7 @@ class ChromeDownloadIntegrationTests(unittest.TestCase):
         if self.chrome_binary:
             options.binary_location = self.chrome_binary
         driver = self.chrome(options=options, service=Service(self.driver_path))
-        self.addCleanup(driver.quit)
+        self.addCleanup(clean_exit, driver, None)
         return driver
 
     def test_managed_chrome(self):
@@ -127,6 +128,10 @@ class ChromeDownloadIntegrationTests(unittest.TestCase):
             driver = create_driver(self.staging.name, headless=True)
         self.assertEqual(driver.current_url, self.url)
         self.check_download(driver)
+        process = driver.service.process
+        clean_exit(driver, None)
+        self.assertIsNotNone(process.poll())
+        self.assertEqual(existing.current_url, self.url)
 
     def check_download(self, driver):
         driver.get(self.url)

@@ -14,24 +14,28 @@ def run(mode, profile, config):
 
     pending = Queue()
     busy = Event()
+    stopping = Event()
 
     def enqueue(action):
-        if action is not None and busy.is_set():
-            return True  # Avoid retriggering an action with its own keystrokes.
+        if action is None:
+            stopping.set()
+        elif stopping.is_set() or busy.is_set():
+            return True  # Let the keystroke through when QuickFetch cannot run its action.
         pending.put(action)
 
     hotkeys = config.get_section(const.SECTION_HOTKEY)
     with register_hotkeys(hotkeys, profile, enqueue):
         logger.info("Awaiting input... Press ESC to exit.")
-        while True:
+        while not stopping.is_set():
             try:
                 action = pending.get(timeout=0.25)
             except Empty:
                 continue
-            if action is None:
-                return 0
+            if stopping.is_set():
+                break
             busy.set()
             try:
                 action()
             finally:
                 busy.clear()
+    return 0

@@ -1,7 +1,7 @@
 import __main__
 import os
 import unittest
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, call, patch
@@ -175,3 +175,19 @@ class ManualTests(unittest.TestCase):
             add.assert_not_called()
             enqueue.assert_called_once_with(None)
             unhook.assert_called_once_with(escape.return_value)
+
+    def test_exit_skips_actions_waiting_in_the_queue(self):
+        from quick_fetch.main import run
+
+        queued_action = Mock()
+
+        @contextmanager
+        def register(_hotkeys, _profile, enqueue):
+            enqueue(lambda: enqueue(None))
+            enqueue(queued_action)
+            yield
+
+        profile = manual_profile(direct={"click": "//a"})
+        with patch.object(hotkeys, "register_hotkeys", register):
+            self.assertEqual(run("manual", profile, Mock()), 0)
+        queued_action.assert_not_called()

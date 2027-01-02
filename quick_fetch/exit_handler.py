@@ -1,4 +1,29 @@
+from subprocess import TimeoutExpired
+
 from quick_fetch import logger
+
+
+def _disconnect_attached_driver(driver):
+    service = driver.service
+    process = service.process
+    if process is None:
+        return
+    # Skip Selenium's implicit service shutdown at interpreter exit.
+    service.process = None
+    try:
+        if process.poll() is None:
+            # Stop the ChromeDriver child directly. Selenium's service shutdown
+            # calls an HTTP endpoint that can wait for an unresponsive session.
+            process.terminate()
+        try:
+            process.wait(timeout=2)
+        except TimeoutExpired:
+            process.kill()
+            process.wait(timeout=2)
+        if process.stdin is not None:
+            process.stdin.close()
+    finally:
+        driver.command_executor.close()
 
 
 def clean_exit(driver, temp_dir):
@@ -6,6 +31,7 @@ def clean_exit(driver, temp_dir):
     if driver is not None:
         try:
             if getattr(driver, "_quickfetch_attached", False):
+                _disconnect_attached_driver(driver)
                 logger.debug("Attached Chrome detected. Leaving the browser open.")
             else:
                 driver.quit()
