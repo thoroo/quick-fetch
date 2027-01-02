@@ -83,7 +83,7 @@ class AutomaticBatchTests(unittest.TestCase):
         urls = self.queue_pages("first", "second")
         self.driver.find_elements.side_effect = [self.image("first")]
 
-        with patch.object(macro.os, "replace", side_effect=PermissionError("queue busy")):
+        with patch.object(Path, "replace", side_effect=PermissionError("queue busy")):
             with self.assertLogs("rich", level="ERROR") as log:
                 self.assertEqual(macro.run_macro(), 1)
 
