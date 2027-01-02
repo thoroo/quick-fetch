@@ -92,25 +92,19 @@ def get_downloaded_file():
     return Path(TEMP_DIR.name, os.listdir(TEMP_DIR.name)[0])
 
 
-def unzip_downloaded():
-    from __main__ import TEMP_DIR, OUTPUT_DIR
+def unzip_downloaded(file):
+    from __main__ import OUTPUT_TARGET
 
-    file = get_downloaded_file()
-    source_dir = Path(TEMP_DIR.name, file.stem)
-    dest_dir = Path(OUTPUT_DIR, file.stem)
-
-    os.mkdir(file.parent)
+    source_dir = file.with_name(file.stem)
+    dest_dir = Path(OUTPUT_TARGET, file.stem)
 
     with ZipFile(file, 'r') as zObject:
         zObject.extractall(source_dir)
 
     shutil.copytree(source_dir, dest_dir)
 
-    for root, dirs, files in os.walk(TEMP_DIR.name):
-        for file in files:
-            os.remove(os.path.join(root, file))
-        for dir in dirs:
-            os.rmdir(os.path.join(root, dir))
+    shutil.rmtree(source_dir)
+    file.unlink()
 
 
 def move_downloaded():

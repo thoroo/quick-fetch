@@ -1,6 +1,6 @@
 # QuickFetch
 
-[![CI](https://github.com/thoroo/quick-fetch/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/thoroo/quick-fetch/actions/workflows/ci.yml)
+[![Windows CI](https://img.shields.io/github/actions/workflow/status/thoroo/quick-fetch/windows-tests.yml?branch=main&label=Windows)](https://github.com/thoroo/quick-fetch/actions/workflows/windows-tests.yml)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](#installation)
 [![License GPLv3](https://img.shields.io/badge/License-GPLv3-blue)](LICENSE)
 

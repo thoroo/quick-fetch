@@ -2,6 +2,8 @@ import os
 import time
 import shutil
 from pathlib import Path
+from tempfile import mkdtemp
+from threading import Lock
 from urllib.parse import parse_qs, urlparse
 
 import chime
@@ -10,59 +12,69 @@ import requests
 from colorama import Fore
 
 from quick_fetch import logger
-from quick_fetch import constants as const
+from quick_fetch.driver import set_download_directory
 from quick_fetch.file import file_exists, file_exists_in_stem_index, unzip_downloaded
-from quick_fetch.page_navigator import click_on_page
-from quick_fetch.exit_handler import clean_exit
 from quick_fetch.xpath import is_xpath
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException
+from selenium.common.exceptions import TimeoutException, WebDriverException
 
 
-def download_wait(dir_path, nfiles=None):
-    """
-    Wait for downloads to finish with a timeout.
-    """
-    from __main__ import USE_SOUND, CONFIG
+_browser_download_lock = Lock()
 
-    timeout = CONFIG.read_general(const.KEY_DOWNLOAD_TIMEOUT)
-    seconds = 0
-    waiting = True
-    messaged = False
-    files = []
 
-    while waiting and seconds < timeout:
-        time.sleep(1)
-        seconds += 1
-        files = os.listdir(dir_path)
+def download_wait(directory, timeout):
+    """Return the single completed file in this action's staging directory."""
+    deadline = time.monotonic() + timeout
+    while True:
+        files = [path for path in directory.iterdir() if path.is_file()]
+        if files and not any(path.suffix.lower() == ".crdownload" for path in files):
+            if len(files) != 1:
+                raise OSError("Chrome saved multiple files for this action")
+            return files[0]
 
-        if nfiles is not None and len(files) != nfiles:
-            waiting = True
-        else:
-            waiting = False
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"Browser download timed out ({timeout} s)")
+        time.sleep(min(0.25, remaining))
 
-        for filename in files:
-            if filename.endswith('.crdownload'):
-                waiting = True
-                break
 
-        if not messaged and len(files) > 0:
-            logger.info(f'{Fore.WHITE}{Fore.BLUE}Download has started!{Fore.WHITE}')
-            messaged = True
+def _download_from_click(element):
+    from __main__ import CONFIG, DRIVER, TEMP_DIR, USE_SOUND
 
-    if seconds >= timeout and waiting:
-        logger.error(f'Checking for downloaded file timed out after {timeout} seconds..')
-        if USE_SOUND:
-            chime.error()
-        clean_exit()
+    # Chrome's download setting applies to the browser context, so overlapping
+    # QuickFetch hotkeys must wait until the current action has finished.
+    with _browser_download_lock:
+        try:
+            timeout = CONFIG.read_download_timeout()
+            directory = Path(mkdtemp(prefix="download-", dir=TEMP_DIR.name))
+            set_download_directory(DRIVER, directory)
+            try:
+                element.click()
+                return download_wait(directory, timeout)
+            finally:
+                try:
+                    DRIVER.execute_cdp_cmd("Browser.setDownloadBehavior", {"behavior": "default"})
+                except WebDriverException as exc:
+                    logger.warning(f"Could not restore Chrome's download setting: {exc}")
+        except (ValueError, OSError, WebDriverException) as exc:
+            logger.error(f"Browser download failed: {exc}")
+            if USE_SOUND:
+                chime.error()
+            return None
 
-    if len(files) == 0:
-        return False
 
-    logger.debug(f'{Fore.GREEN}Received downloaded file!{Fore.WHITE}')
-    return True
+def _find_download_element(driver, xpath):
+    try:
+        return WebDriverWait(driver, timeout=10, poll_frequency=1).until(
+            EC.element_to_be_clickable((By.XPATH, xpath))
+        )
+    except TimeoutException:
+        logger.error(f"Element not found or not clickable for XPath: {xpath}")
+    except WebDriverException as exc:
+        logger.error(f"Could not find download element for XPath {xpath}: {exc}")
+    return None
 
 
 def download_image(url):
@@ -100,25 +112,23 @@ def download_image(url):
 
 
 def download_file(xpath):
-    from __main__ import TEMP_DIR, OUTPUT_TARGET, DRIVER, CHECK_AGAINST_STEMS
+    from __main__ import OUTPUT_TARGET, DRIVER, CHECK_AGAINST_STEMS
 
     logger.debug('Attempting to download the file...')
 
+    element = _find_download_element(DRIVER, xpath)
+    if element is None:
+        return None
+
     try:
-        element = WebDriverWait(DRIVER, timeout=10, poll_frequency=1).until(
-            EC.element_to_be_clickable((By.XPATH, xpath))
-        )
         url = element.get_attribute('href')
-    except TimeoutException:
-        logger.error(f'Element not found or not clickable for XPath: {xpath}')
-        return False
-    except Exception as e:
-        logger.error(f'Error getting URL attribute: {e}')
-        return False
+    except WebDriverException as exc:
+        logger.error(f"Error getting URL attribute: {exc}")
+        return None
 
     if not url:
         logger.error("Clickable element has no href attribute")
-        return False
+        return None
 
     parsed_url = urlparse(url)
     query_dict = parse_qs(parsed_url.query)
@@ -130,31 +140,25 @@ def download_file(xpath):
 
     if not name:
         logger.error(f"Could not determine filename from URL: {url}")
-        return False
+        return None
 
     logger.debug(f'Found the following filename from URL: {name}')
     output_path = os.path.join(OUTPUT_TARGET, name)
 
     if file_exists(output_path):
         logger.debug(f"File already exists: {output_path}")
-        return False
+        return None
 
     if CHECK_AGAINST_STEMS and file_exists_in_stem_index(output_path, CHECK_AGAINST_STEMS):
         logger.debug("File already exists in check directory")
-        return False
+        return None
 
     logger.debug(f"Clicking element to trigger download: {xpath}")
-    click_on_page(xpath)
-
-    logger.debug("Waiting for browser download to appear in temp dir...")
-    if not download_wait(TEMP_DIR.name):
-        return False
-
-    return True
+    return _download_from_click(element)
 
 
 def download(download_type):
-    from __main__ import DRIVER, TEMP_DIR, USE_SOUND
+    from __main__ import DRIVER, OUTPUT_TARGET, USE_SOUND
 
     logger.debug(f"Download requested with: {download_type!r}")
 
@@ -235,10 +239,13 @@ def download(download_type):
         # Click to download and unzip
         # --------------------------------------------------------
         elif method == 'unzip':
-            click_on_page(xpath)
-            if not download_wait(TEMP_DIR.name):
+            element = _find_download_element(DRIVER, xpath)
+            if element is None:
                 return
-            unzip_downloaded()
+            archive = _download_from_click(element)
+            if archive is None:
+                return
+            unzip_downloaded(archive)
 
         else:
             logger.error(f"Unsupported method: {method}")
@@ -250,15 +257,16 @@ def download(download_type):
     elif is_xpath(download_type):
         logger.debug(f'Download has an XPath: {download_type}')
 
-        if download_file(xpath=download_type):
-            temp_files = os.listdir(TEMP_DIR.name)
-            if not temp_files:
-                logger.error("Download succeeded but temp directory is empty")
-                return
+        file_path = download_file(xpath=download_type)
+        if file_path is None:
+            return
 
-            file_path = Path(TEMP_DIR.name, temp_files[0])
+        try:
             shutil.move(src=file_path, dst=OUTPUT_TARGET)
-        else:
+        except OSError as exc:
+            logger.error(f"Could not move downloaded file {file_path.name}: {exc}")
+            if USE_SOUND:
+                chime.error()
             return
 
     else:
