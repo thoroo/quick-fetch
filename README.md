@@ -47,7 +47,7 @@ On Windows, run `run.bat` from the repository root. You can also run `python -m 
 Choose a mode and then an instruction.
 
 - **Manual** uses hotkeys to run direct or indirect actions. Hover over the image or link before pressing the configured hotkey. Set `output` to an existing directory for downloads or an existing file for the `append` action. Press Esc to exit.
-- **Automatic** reads a UTF-8 file with one page URL per line. Set `input_file`, the download directory in `output`, and `save_from_url` with an XPath and optional attribute (defaults to `src`). QuickFetch keeps skipped or failed URLs in the input file.
+- **Automatic** reads a UTF-8 file with one page URL per line. Set `input_file`, the download directory in `output`, and `save_from_url` with an XPath and optional attribute (defaults to `src`). QuickFetch removes each URL from the input file after saving its image or finding an existing file through the configured duplicate checks. Run the same instruction again to resume with failed and unprocessed URLs. The batch summary reports saved images, existing images, and failures by reason.
 
 If you want to use page navigator buttons, create a copy of the button image(s), by taking a screenshot and then cropping the image, that are present on screen in the Chrome window, they can be setup anywhere as config reads which paths where they are located. However, a folder named './resources/' is created for the purpose of storing them.
 

@@ -1,84 +1,122 @@
+import os
+from collections import Counter
+from pathlib import Path
+from stat import S_IMODE
+from tempfile import NamedTemporaryFile
+
+from selenium.common.exceptions import TimeoutException
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.ui import WebDriverWait
+
+from quick_fetch import logger
+from quick_fetch.download import ImageDownloadOutcome, download_image_outcome
+
+
+def _save_pending(queue, previous_text, pending):
+    text = "".join(f"{url}\n" for url in pending)
+    temp_file = NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=queue.parent,
+        prefix=".quick-fetch-queue-", suffix=".tmp", delete=False,
+    )
+    temp_path = Path(temp_file.name)
+    try:
+        with temp_file:
+            temp_file.write(text)
+            temp_file.flush()
+            os.fsync(temp_file.fileno())
+
+        if os.name != "nt":
+            temp_path.chmod(S_IMODE(queue.stat().st_mode))
+        if queue.read_text(encoding="utf-8") != previous_text:
+            raise OSError("the input file changed during the batch")
+        temp_path.replace(queue)
+    finally:
+        temp_path.unlink(missing_ok=True)
+    return text
+
+
+def _process_url(driver, wait, url, xpath, attr):
+    logger.info(f"Processing URL: {url}")
+    try:
+        driver.get(url)
+        try:
+            elements = wait.until(EC.presence_of_all_elements_located((By.XPATH, xpath)))
+        except TimeoutException:
+            elements = []
+
+        if not elements:
+            return ImageDownloadOutcome.FAILED, "no matching elements"
+
+        img_url = elements[0].get_attribute(attr)
+        if not img_url:
+            return ImageDownloadOutcome.FAILED, "matched element has no image URL"
+
+        logger.debug(f"Found image URL: {img_url}")
+        outcome = download_image_outcome(img_url)
+    except Exception as exc:
+        logger.error(f"Could not process {url}: {exc}")
+        return ImageDownloadOutcome.FAILED, "page or image processing error"
+
+    if outcome is ImageDownloadOutcome.FAILED:
+        return outcome, "image download failed"
+    return outcome, None
+
 
 def run_macro():
     from __main__ import INPUT_TARGET, DRIVER, INSTRUCTIONS
-    from quick_fetch.download import download_image
-    from quick_fetch import logger
-    from selenium.webdriver.common.by import By
-    from selenium.webdriver.support.ui import WebDriverWait
-    from selenium.webdriver.support import expected_conditions as EC
-    from selenium.common.exceptions import TimeoutException
 
-    # Load URLs
-    with open(INPUT_TARGET, "r", encoding="utf-8") as f:
-        urls = [line.strip() for line in f if line.strip()]
+    queue = Path(INPUT_TARGET).resolve()
+    queue_text = queue.read_text(encoding="utf-8")
+    urls = [line.strip() for line in queue_text.splitlines() if line.strip()]
 
     if not urls:
         logger.error("No URLs found in input file.")
         return
 
-    # Get save_from_url instruction
     action = next(
-        (v for k, v in INSTRUCTIONS.items() if k.startswith("save_from_url")),
-        None
+        (value for key, value in INSTRUCTIONS.items() if key.startswith("save_from_url")),
+        None,
     )
-
     if not action:
         logger.error("No save_from_url instruction found.")
         return
 
     xpath = action.get("xpath")
     attr = action.get("attr", "src")
-
     if not xpath:
         logger.error("Missing xpath in save_from_url instruction.")
         return
 
     wait = WebDriverWait(DRIVER, 20)
-    remaining = []
+    outcomes = Counter()
+    failures = Counter()
+    retry = []
+    pending_count = len(urls)
 
-    for url in urls:
-        try:
-            logger.info(f"Processing URL: {url}")
-            DRIVER.get(url)
+    try:
+        for index, url in enumerate(urls):
+            outcome, reason = _process_url(DRIVER, wait, url, xpath, attr)
+            outcomes[outcome] += 1
+            if outcome is ImageDownloadOutcome.FAILED:
+                logger.warning(f"Keeping {url} for retry ({reason})")
+                failures[reason] += 1
+                retry.append(url)
+                continue
 
+            # Checkpoint completed entries so an interrupted batch can resume.
             try:
-                elements = wait.until(
-                    EC.presence_of_all_elements_located((By.XPATH, xpath))
-                )
-            except TimeoutException:
-                logger.warning("No elements found — keeping URL")
-                remaining.append(url)
-                continue
-
-            if not elements:
-                logger.warning("No elements found — keeping URL")
-                remaining.append(url)
-                continue
-
-            # Only use the first matched element if XPath is already precise
-            element = elements[0]
-
-            img_url = element.get_attribute(attr)
-            if not img_url:
-                logger.warning("Matched element has no URL — keeping URL")
-                remaining.append(url)
-                continue
-
-            logger.debug(f"Found image URL: {img_url}")
-
-            if download_image(img_url):
-                logger.info("Image downloaded successfully")
-            else:
-                logger.warning("Download skipped or failed — keeping URL")
-                remaining.append(url)
-
-        except Exception as e:
-            logger.error(f"Failed for {url}: {e}")
-            remaining.append(url)
-
-    # Rewrite input file with remaining URLs
-    with open(INPUT_TARGET, "w", encoding="utf-8") as f:
-        for u in remaining:
-            f.write(u + "\n")
-
-    logger.info("Automatic processing complete.")
+                queue_text = _save_pending(queue, queue_text, retry + urls[index + 1:])
+            except OSError as exc:
+                logger.error(f"Batch stopped because the queue update failed for {queue}: {exc}")
+                break
+            pending_count -= 1
+    finally:
+        logger.info(
+            f"Automatic batch summary — saved: {outcomes[ImageDownloadOutcome.SAVED]}, "
+            f"already present: {outcomes[ImageDownloadOutcome.ALREADY_PRESENT]}, "
+            f"failed: {outcomes[ImageDownloadOutcome.FAILED]}, "
+            f"entries left in the batch queue: {pending_count}"
+        )
+        for reason, count in failures.most_common():
+            logger.info(f"  {reason}: {count}")

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Made automatic batches resumable. The input queue is updated atomically after each saved or already-present image, and the batch summary reports outcomes and failure reasons.
 - Raised the minimum Python version to 3.10.
 - Fixed interrupted image downloads so partial files are removed and retries can succeed without overwriting existing files.
 - Fixed Chrome download tracking so delayed and partial transfers are handled correctly and timeouts no longer close QuickFetch.

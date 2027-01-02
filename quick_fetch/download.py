@@ -1,6 +1,7 @@
 import os
 import time
 import shutil
+from enum import Enum, auto
 from pathlib import Path
 from tempfile import NamedTemporaryFile, mkdtemp
 from threading import Lock
@@ -77,27 +78,44 @@ def _find_download_element(driver, xpath):
     return None
 
 
+class ImageDownloadOutcome(Enum):
+    SAVED = auto()
+    ALREADY_PRESENT = auto()
+    FAILED = auto()
+
+
 def download_image(url):
+    return download_image_outcome(url) is ImageDownloadOutcome.SAVED
+
+
+def download_image_outcome(url):
     from __main__ import OUTPUT_TARGET, CHECK_AGAINST_STEMS
 
     if not url:
         logger.error("No image URL provided")
-        return False
+        return ImageDownloadOutcome.FAILED
 
-    file_name = os.path.basename(urlparse(url).path)
+    try:
+        file_name = os.path.basename(urlparse(url).path)
+    except ValueError as exc:
+        logger.error(f"Invalid image URL: {exc}")
+        return ImageDownloadOutcome.FAILED
     if not file_name:
         logger.error(f"Could not determine filename from URL: {url}")
-        return False
+        return ImageDownloadOutcome.FAILED
 
     file_path = os.path.join(OUTPUT_TARGET, file_name)
 
     if file_exists(file_path):
+        if not os.path.isfile(file_path):
+            logger.error(f"Image destination is not a file: {file_path}")
+            return ImageDownloadOutcome.FAILED
         logger.debug(f"Skipping because file exists in output: {file_path}")
-        return False
+        return ImageDownloadOutcome.ALREADY_PRESENT
 
     if CHECK_AGAINST_STEMS and file_exists_in_stem_index(file_path, CHECK_AGAINST_STEMS):
         logger.debug(f"Skipping because stem exists in check dir: {file_path}")
-        return False
+        return ImageDownloadOutcome.ALREADY_PRESENT
 
     try:
         out_file = NamedTemporaryFile(
@@ -116,16 +134,18 @@ def download_image(url):
                 else:
                     os.link(out_file.name, file_path)
             except FileExistsError:
+                if not os.path.isfile(file_path):
+                    raise
                 logger.debug(f"Skipping because file exists in output: {file_path}")
-                return False
+                return ImageDownloadOutcome.ALREADY_PRESENT
         finally:
             Path(out_file.name).unlink(missing_ok=True)
 
         logger.debug(f"Saved image to: {file_path}")
-        return True
+        return ImageDownloadOutcome.SAVED
     except Exception as e:
         logger.error(f"Failed to download image: {e}")
-        return False
+        return ImageDownloadOutcome.FAILED
 
 
 def download_file(xpath):
