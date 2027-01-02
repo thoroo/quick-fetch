@@ -2,7 +2,7 @@ import os
 import time
 import shutil
 from pathlib import Path
-from tempfile import mkdtemp
+from tempfile import NamedTemporaryFile, mkdtemp
 from threading import Lock
 from urllib.parse import parse_qs, urlparse
 
@@ -100,10 +100,27 @@ def download_image(url):
         return False
 
     try:
-        with requests.get(url, stream=True, timeout=20) as response:
-            response.raise_for_status()
-            with open(file_path, 'wb') as out_file:
+        out_file = NamedTemporaryFile(
+            dir=os.path.dirname(file_path) or ".", prefix=".quick-fetch-", suffix=".part",
+            delete=False,
+        )
+        try:
+            with out_file, requests.get(url, stream=True, timeout=20) as response:
+                response.raise_for_status()
                 shutil.copyfileobj(response.raw, out_file)
+
+            try:
+                # Windows rename and POSIX hard linking both fail if the name is taken.
+                if os.name == "nt":
+                    os.rename(out_file.name, file_path)
+                else:
+                    os.link(out_file.name, file_path)
+            except FileExistsError:
+                logger.debug(f"Skipping because file exists in output: {file_path}")
+                return False
+        finally:
+            Path(out_file.name).unlink(missing_ok=True)
+
         logger.debug(f"Saved image to: {file_path}")
         return True
     except Exception as e:

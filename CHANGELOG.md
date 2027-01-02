@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Raised the minimum Python version to 3.10.
+- Fixed interrupted image downloads so partial files are removed and retries can succeed without overwriting existing files.
 - Fixed Chrome download tracking so delayed and partial transfers are handled correctly and timeouts no longer close QuickFetch.
 - Updated certifi, idna, Pygments, Requests, and urllib3 to fix 13 Dependabot alerts.
 
